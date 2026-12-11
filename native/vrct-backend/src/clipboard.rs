@@ -2,24 +2,33 @@
 //! containing it) is brought to the front for a moment, the text is copied and Ctrl+V is sent to it,
 //! then the window that had the focus gets it back. arboard for the clipboard, Win32 for the focus and keys.
 //! The app name (AppName: a Steam app OpenVR lists) comes from OpenVR, with the overlay's session.
+//! Linux: copy only (no paste into another app's window), so no app name is looked for.
 use crate::platform::is_steamvr_running;
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
+#[cfg(windows)]
 use windows_sys::core::BOOL;
+#[cfg(windows)]
 use crate::platform::process_name;
+#[cfg(windows)]
 use windows_sys::Win32::Foundation::{HWND, LPARAM};
+#[cfg(windows)]
 use windows_sys::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
+#[cfg(windows)]
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     keybd_event, SendInput, INPUT, INPUT_0, INPUT_MOUSE, KEYEVENTF_KEYUP, MOUSEINPUT, VK_CONTROL,
 };
+#[cfg(windows)]
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     BringWindowToTop, EnumWindows, GetForegroundWindow, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId,
     IsIconic, IsWindowVisible, SetForegroundWindow, ShowWindow, SW_RESTORE,
 };
 
+#[cfg(windows)]
 const VK_V: u8 = 0x56;
 
 /// Every visible top-level window, with its title and process id
+#[cfg(windows)]
 fn windows() -> Vec<(HWND, String, u32)> {
     unsafe extern "system" fn collect(hwnd: HWND, lparam: LPARAM) -> BOOL {
         if IsWindowVisible(hwnd) == 0 {
@@ -40,12 +49,14 @@ fn windows() -> Vec<(HWND, String, u32)> {
 }
 
 /// Windows with a title containing `substring` (case-insensitive, as `in title.lower()`)
+#[cfg(windows)]
 pub fn find_windows_by_title(substring: &str) -> Vec<HWND> {
     let wanted = substring.to_lowercase();
     windows().into_iter().filter(|(_, title, _)| !title.is_empty() && title.to_lowercase().contains(&wanted)).map(|w| w.0).collect()
 }
 
 /// Windows of a process named `name`, with or without ".exe" (case-insensitive)
+#[cfg(windows)]
 pub fn find_windows_by_process(name: &str) -> Vec<HWND> {
     let wanted = name.to_lowercase();
     let exe = format!("{wanted}.exe");
@@ -55,6 +66,7 @@ pub fn find_windows_by_process(name: &str) -> Vec<HWND> {
 
 /// Brings the window to the front (restored if minimized: a maximized one stays so), borrowing the
 /// foreground thread's input. True only when it is the foreground window after
+#[cfg(windows)]
 fn focus_window(hwnd: HWND) -> bool {
     unsafe {
         if IsIconic(hwnd) != 0 {
@@ -79,8 +91,22 @@ fn focus_window(hwnd: HWND) -> bool {
 }
 
 /// Puts `text` on the clipboard (arboard retries while another program holds it)
+#[cfg(windows)]
 pub fn copy(text: &str) -> bool {
     arboard::Clipboard::new().and_then(|mut c| c.set_text(text)).is_ok()
+}
+
+/// Puts `text` on the clipboard. On X11 this process hands the text out at each paste,
+/// and arboard's text is gone when its last Clipboard is dropped: one lives as long as the process
+// shortcut: X11 only (Wayland through XWayland's DISPLAY), arboard's wayland-data-control feature when a session has no XWayland
+#[cfg(not(windows))]
+pub fn copy(text: &str) -> bool {
+    static CLIPBOARD: Mutex<Option<arboard::Clipboard>> = Mutex::new(None);
+    let mut clipboard = CLIPBOARD.lock().unwrap_or_else(|e| e.into_inner());
+    if clipboard.is_none() {
+        *clipboard = arboard::Clipboard::new().ok();
+    }
+    clipboard.as_mut().is_some_and(|c| c.set_text(text).is_ok())
 }
 
 /// The text on the clipboard (None: none, or it could not be read)
@@ -89,6 +115,7 @@ pub fn text() -> Option<String> {
 }
 
 /// Ctrl+V to the focused window
+#[cfg(windows)]
 pub fn paste() {
     unsafe {
         keybd_event(VK_CONTROL as u8, 0, 0, 0);
@@ -100,6 +127,7 @@ pub fn paste() {
 
 /// The window of `window_name` (by process name, then by title) to the front for `act` (the paste),
 /// then the window that had the focus back. False when no window took the focus (`act` not done)
+#[cfg(windows)]
 fn into_app(window_name: Option<&str>, log: &dyn Fn(String), act: impl FnOnce()) -> bool {
     let Some(name) = window_name else { return false };
     log(format!("paste: attempting to focus window matching '{name}'"));
@@ -119,6 +147,15 @@ fn into_app(window_name: Option<&str>, log: &dyn Fn(String), act: impl FnOnce())
         }
     }
     true
+}
+
+/// Linux: no key is sent to another app's window (copy only)
+#[cfg(not(windows))]
+pub fn paste() {}
+
+#[cfg(not(windows))]
+fn into_app(_: Option<&str>, _: &dyn Fn(String), _: impl FnOnce()) -> bool {
+    false
 }
 
 /// Clipboard.copy_and_paste: copy, and paste into the window of `window_name` (by process name, then
@@ -144,6 +181,10 @@ impl AppName {
     pub fn watch(log: impl Fn(String) + Send + 'static) -> Self {
         let name = Arc::new(Mutex::new(None));
         let (stop, stopped) = mpsc::channel::<()>();
+        // Linux: nothing to paste into, so nothing to watch for
+        if cfg!(not(windows)) {
+            return Self { name, _stop: stop };
+        }
         let found = name.clone();
         std::thread::spawn(move || {
             log("Clipboard: VR monitor thread started.".into());
@@ -196,7 +237,21 @@ fn steam_app_name(session: &vrct_openvr::Session) -> Result<Option<String>, vrct
         .map(|key| apps.application_property_string(&key, vrct_openvr::APPLICATION_PROPERTY_NAME_STRING)))
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(windows)))]
+mod linux_tests {
+    /// Another program pastes the text after copy() returned (X11: xclip). Changes the desktop's clipboard:
+    ///   cargo test -p vrct-backend --lib clipboard -- --ignored
+    #[test]
+    #[ignore = "writes the desktop's clipboard; needs xclip"]
+    fn a_copy_stays_on_the_clipboard() {
+        assert!(super::copy("VRCT clipboard check"));
+        let pasted = std::process::Command::new("xclip").args(["-o", "-selection", "clipboard"]).output().unwrap();
+        assert_eq!(String::from_utf8_lossy(&pasted.stdout), "VRCT clipboard check");
+        assert_eq!(super::text().as_deref(), Some("VRCT clipboard check"));
+    }
+}
+
+#[cfg(all(test, windows))]
 mod tests {
     use super::*;
 

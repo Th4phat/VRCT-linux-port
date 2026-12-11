@@ -19,15 +19,21 @@ use std::time::Duration;
 
 const LOG_QUEUE_MAX: usize = 200;
 /// how often stdin is looked at: often while the UI is talking, less when it has been quiet
+#[cfg(windows)]
 const STDIN_POLL: Duration = Duration::from_millis(10);
+#[cfg(windows)]
 const STDIN_POLL_IDLE: Duration = Duration::from_millis(50);
+#[cfg(windows)]
 const STDIN_ACTIVE: Duration = Duration::from_secs(2);
 
 /// stdin, read only once something came. A read left waiting on the UI's pipe holds the handle,
 /// so everything else that looks at stdin waits for the UI's next line: OpenBLAS's libgfortran
 /// checks it while loading, which held the first Whisper transcription for up to 20 s.
+/// (Linux: a read waiting on a pipe holds nothing; stdin is read as it is.)
+#[cfg(windows)]
 struct PolledStdin(std::mem::ManuallyDrop<std::fs::File>, std::time::Instant);
 
+#[cfg(windows)]
 impl PolledStdin {
     fn new() -> Self {
         use std::os::windows::io::{AsRawHandle, FromRawHandle};
@@ -37,6 +43,7 @@ impl PolledStdin {
     }
 }
 
+#[cfg(windows)]
 impl std::io::Read for PolledStdin {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         // not a pipe (a console, a file) or a closed one: read as it is
@@ -292,15 +299,20 @@ impl<C: Send + Sync + 'static> Dispatcher<C> {
     }
 
     /// receiver: stdin lines to the queue (read through PolledStdin). At the end of input it keeps waiting (the watchdog ends
-    /// the process when the UI is gone).
-    pub fn start_receiver(self: &Arc<Self>) {
+    /// the process when the UI is gone). Linux: a blocking read, and at the end of input (the UI
+    /// closed the pipe: it is gone) `on_end` runs at once.
+    pub fn start_receiver(self: &Arc<Self>, on_end: impl FnOnce() + Send + 'static) {
         let this = self.clone();
         std::thread::Builder::new().name("main_receiver".into()).spawn(move || {
+            #[cfg(windows)]
             let mut stdin = std::io::BufReader::new(PolledStdin::new());
+            #[cfg(not(windows))]
+            let mut stdin = std::io::stdin().lock();
             let mut line = String::new();
             loop {
                 line.clear();
                 match stdin.read_line(&mut line) {
+                    Ok(0) if cfg!(not(windows)) => return on_end(),
                     Ok(0) | Err(_) => {
                         std::thread::sleep(Duration::from_millis(100));
                         continue;

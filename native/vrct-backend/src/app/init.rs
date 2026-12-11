@@ -209,7 +209,8 @@ fn check_translation_engine(app: &App, engine: &str, ct2: bool, online: bool) ->
                     }
                 }
             }
-            None => f.status = online,
+            // Google, Bing, Papago: their library is Windows-only (vrct-translator-engines)
+            None => f.status = online && cfg!(windows),
         },
     }
     Ok(f)

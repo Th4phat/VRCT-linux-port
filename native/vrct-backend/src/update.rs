@@ -468,6 +468,11 @@ impl Updater<'_> {
     /// _updateAndRestart(edition, target_version): download and verify the installer, then
     /// `launch(args, cwd)` it (the caller quits the app). Returns one of the SETUP_* outcomes.
     pub fn update(&self, edition: &str, target_version: Option<&str>, launch: &dyn Fn(&[String], &Path)) -> &'static str {
+        // Linux: the update is the Windows installer; the version check stays
+        if cfg!(not(windows)) {
+            (self.log)("Installing an update is not available on Linux: the update is a Windows installer");
+            return SETUP_DOWNLOAD_FAILED;
+        }
         if target_version.is_some_and(|v| !is_version_supported(v)) {
             return SETUP_DOWNLOAD_FAILED;
         }

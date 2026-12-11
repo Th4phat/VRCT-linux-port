@@ -127,6 +127,6 @@ getters! {
 }
 
 /// The installed edition, for the updater (COMPUTE_MODE is "cpu" when the AMD edition runs on the CPU)
-pub fn get_installed_edition(_: &App, _: Option<Value>) -> anyhow::Result<Reply> {
-    Ok(Reply::ok(crate::compute::installed_edition(&crate::config::executable_dir().join("_internal"))))
+pub fn get_installed_edition(app: &App, _: Option<Value>) -> anyhow::Result<Reply> {
+    Ok(Reply::ok(crate::compute::installed_edition(&app.model.resources.dir)))
 }

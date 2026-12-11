@@ -1,20 +1,26 @@
 //! A local HTTP server VRCT starts and owns as a child process (speech.cpp's `serve`; llama.cpp's
 //! server later): a free port on 127.0.0.1, started without a window, put in a Windows job object
 //! so that it dies with VRCT whatever way VRCT ends, and waited for until its health URL answers 200.
+//! Linux: the child gets SIGKILL when VRCT ends in any way, a kill included (PR_SET_PDEATHSIG; see `Spawner`).
 use anyhow::{anyhow, bail, Context, Result};
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
+#[cfg(windows)]
 use std::os::windows::io::AsRawHandle;
+#[cfg(windows)]
 use std::os::windows::process::CommandExt;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
+#[cfg(windows)]
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
+#[cfg(windows)]
 use windows_sys::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation, SetInformationJobObject,
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
 };
 
+#[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 /// Between two asks of the health URL
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
@@ -26,11 +32,13 @@ const SPEECH_READY_TIMEOUT: Duration = Duration::from_secs(120);
 pub struct LocalServer {
     child: Child,
     /// the job object's handle (an integer: a raw handle would make this not `Send`)
+    #[cfg(windows)]
     job: usize,
     port: u16,
 }
 
 /// A job object that kills its processes when its last handle closes, with `child` in it
+#[cfg(windows)]
 fn kill_on_close_job(child: &Child) -> Result<usize> {
     unsafe {
         let job: HANDLE = CreateJobObjectW(std::ptr::null(), std::ptr::null());
@@ -49,6 +57,70 @@ fn kill_on_close_job(child: &Child) -> Result<usize> {
         }
         Ok(job as usize)
     }
+}
+
+#[cfg(windows)]
+fn spawn(mut command: Command) -> std::io::Result<Child> {
+    command.creation_flags(CREATE_NO_WINDOW).spawn()
+}
+
+/// What `spawn` hands to the spawner: the command, and where its child goes
+#[cfg(not(windows))]
+type SpawnRequest = (Command, std::sync::mpsc::Sender<std::io::Result<Child>>);
+
+#[cfg(not(windows))]
+static SPAWNER: std::sync::OnceLock<std::sync::mpsc::Sender<SpawnRequest>> = std::sync::OnceLock::new();
+
+/// Linux: the thread the child servers are forked on. prctl(2): PR_SET_PDEATHSIG's "parent" is the
+/// thread that forked the child, not the process, so a child forked on a short-lived thread (the
+/// one that waits for the server to be ready) would be killed when that thread ends. One thread that
+/// lives as long as the process forks them all: then a child gets SIGKILL when VRCT ends in any way,
+/// SIGKILL included, as a Windows job object does.
+#[cfg(not(windows))]
+pub struct Spawner(std::sync::mpsc::Receiver<SpawnRequest>);
+
+#[cfg(not(windows))]
+impl Spawner {
+    /// From now on the children wait for `serve` (once per process; a child asked for on the
+    /// thread that is to serve, before it does, would wait forever)
+    pub fn new() -> Self {
+        let (requests, received) = std::sync::mpsc::channel();
+        assert!(SPAWNER.set(requests).is_ok(), "one Spawner per process");
+        Self(received)
+    }
+
+    /// Forks the children asked for, on this thread, until the process ends
+    pub fn serve(self) -> ! {
+        for (mut command, reply) in self.0 {
+            let _ = reply.send(command.spawn());
+        }
+        unreachable!("SPAWNER keeps the channel open")
+    }
+}
+
+/// The child, through the Spawner's thread with PR_SET_PDEATHSIG; without a Spawner (the tests)
+/// forked here, ended by Drop only
+#[cfg(not(windows))]
+fn spawn(mut command: Command) -> std::io::Result<Child> {
+    use std::os::unix::process::CommandExt;
+    let Some(spawner) = SPAWNER.get() else { return command.spawn() };
+    let parent = std::process::id();
+    // SAFETY: between fork and exec only async-signal-safe calls, no allocation
+    unsafe {
+        command.pre_exec(move || {
+            if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL as libc::c_ulong) != 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            // VRCT ended before the prctl: no signal would come
+            if libc::getppid() as u32 != parent {
+                return Err(std::io::Error::from_raw_os_error(libc::ESRCH));
+            }
+            Ok(())
+        });
+    }
+    let (reply, child) = std::sync::mpsc::channel();
+    spawner.send((command, reply)).map_err(|_| std::io::Error::other("the spawner is gone"))?;
+    child.recv().map_err(|_| std::io::Error::other("the spawner is gone"))?
 }
 
 /// The status of `GET http://127.0.0.1:<port><path>` over a plain connection (the system proxy is
@@ -77,18 +149,21 @@ impl LocalServer {
             std::fs::create_dir_all(parent)?;
         }
         let log_file = std::fs::OpenOptions::new().create(true).append(true).open(log).with_context(|| log.display().to_string())?;
-        let child = Command::new(exe)
+        let mut command = Command::new(exe);
+        command
             .args(args.iter().map(|a| a.replace("{port}", &port.to_string())))
             .current_dir(exe.parent().unwrap_or(Path::new(".")))
             .stdin(Stdio::null())
             .stdout(log_file.try_clone()?)
-            .stderr(log_file)
-            .creation_flags(CREATE_NO_WINDOW)
-            .spawn()
-            .with_context(|| format!("start {}", exe.display()))?;
+            .stderr(log_file);
+        let child = spawn(command).with_context(|| format!("start {}", exe.display()))?;
         // from here on a failure drops `server`, which kills the child
-        let mut server = LocalServer { child, job: 0, port };
-        server.job = kill_on_close_job(&server.child)?;
+        #[cfg_attr(not(windows), allow(unused_mut))]
+        let mut server = LocalServer { child, #[cfg(windows)] job: 0, port };
+        #[cfg(windows)]
+        {
+            server.job = kill_on_close_job(&server.child)?;
+        }
         let deadline = Instant::now() + ready_timeout;
         loop {
             if let Some(status) = server.child.try_wait()? {
@@ -130,6 +205,7 @@ impl Drop for LocalServer {
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
+        #[cfg(windows)]
         if self.job != 0 {
             unsafe { CloseHandle(self.job as HANDLE) };
         }

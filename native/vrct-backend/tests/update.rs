@@ -87,6 +87,13 @@ fn update_matches_python() {
         } else if label == "list releases" {
             json!(updater.list_available_releases().unwrap().into_iter().map(|r| json!({"tag": r.tag, "version": r.version,
                 "is_prerelease": r.is_prerelease, "published_at": r.published_at})).collect::<Vec<_>>())
+        } else if cfg!(not(windows)) {
+            // Linux: no installer is fetched or launched
+            let r = updater.update("cpu", None, &launch);
+            if r != "download_failed" || !launched.borrow().is_empty() || !mock.take().is_empty() {
+                problems.push(format!("{label}: Linux update {r} launched {:?}", launched.borrow()));
+            }
+            continue;
         } else {
             let mut words = label.split(' ').skip(1);
             let edition = words.next().unwrap();

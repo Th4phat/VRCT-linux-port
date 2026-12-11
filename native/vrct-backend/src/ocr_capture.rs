@@ -1,32 +1,50 @@
 //! The VRChat frame for OCR (models/ocr/ocr_capture*.py): SteamVR's mirror of the headset's left
 //! eye (D3D11, through the shared OpenVR session) while SteamVR runs and VRChat is its scene,
 //! otherwise VRChat's own window (PrintWindow, so windows on top of it do not show). Frames are BGR.
+//! Linux: neither capture exists (out of scope there): never a frame.
+#![cfg_attr(not(windows), allow(dead_code))]
 use crate::platform::{is_steamvr_running, process_name};
+#[cfg(windows)]
 use std::ffi::c_void;
 use std::time::{Duration, Instant};
 use vrct_ocr::cv::Img;
 use vrct_openvr::{ApplicationType, Session, EYE_LEFT};
+#[cfg(windows)]
 use windows::core::Interface;
+#[cfg(windows)]
 use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_UNKNOWN;
+#[cfg(windows)]
 use windows::Win32::Graphics::Direct3D11::{
     D3D11CreateDevice, ID3D11Device, ID3D11DeviceContext, ID3D11Resource, ID3D11ShaderResourceView, ID3D11Texture2D,
     D3D11_CPU_ACCESS_READ, D3D11_CREATE_DEVICE_FLAG, D3D11_MAPPED_SUBRESOURCE, D3D11_MAP_READ, D3D11_SDK_VERSION,
     D3D11_SHADER_RESOURCE_VIEW_DESC, D3D11_TEXTURE2D_DESC, D3D11_USAGE_STAGING,
 };
+#[cfg(windows)]
 use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory, IDXGIFactory};
+#[cfg(windows)]
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT;
+#[cfg(windows)]
 use windows_sys::Win32::Foundation::{HWND, LPARAM, RECT};
+#[cfg(windows)]
 use windows_sys::Win32::Graphics::Gdi::{
     CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDIBits, GetWindowDC, ReleaseDC, SelectObject,
     BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS,
 };
+#[cfg(windows)]
 use windows_sys::Win32::Storage::Xps::{PrintWindow, PRINT_WINDOW_FLAGS};
+#[cfg(windows)]
 use windows_sys::Win32::UI::HiDpi::{GetWindowDpiAwarenessContext, SetThreadDpiAwarenessContext};
+#[cfg(windows)]
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetWindowRect, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
 };
 
+/// Linux: a window is never found
+#[cfg(not(windows))]
+type HWND = ();
+
 const STEAMVR_RECHECK: Duration = Duration::from_secs(5);
+#[cfg(windows)]
 const PW_RENDERFULLCONTENT: PRINT_WINDOW_FLAGS = 2;
 
 /// 4-byte pixels in rows of `pitch` bytes to BGR (cv2.cvtColor BGRA2BGR / RGBA2BGR)
@@ -52,6 +70,7 @@ fn to_bgr(raw: &[u8], width: usize, pitch: usize, bgra: bool) -> Vec<u8> {
 
 /// The first visible window whose title is `substring`, else contains it (case-insensitive), else
 /// whose process is named so (with or without ".exe")
+#[cfg(windows)]
 fn find_window(substring: &str) -> Option<HWND> {
     struct Found {
         substring: String,
@@ -96,6 +115,7 @@ fn find_window(substring: &str) -> Option<HWND> {
     found.exact.first().or(found.partial.first()).or(found.by_process.first()).copied()
 }
 
+#[cfg(windows)]
 fn window_size(hwnd: HWND) -> Option<(i32, i32)> {
     let mut rect = RECT { left: 0, top: 0, right: 0, bottom: 0 };
     if unsafe { GetWindowRect(hwnd, &mut rect) } == 0 {
@@ -106,6 +126,7 @@ fn window_size(hwnd: HWND) -> Option<(i32, i32)> {
 }
 
 /// The window's own content (PrintWindow into a top-down 32-bit DIB), BGR
+#[cfg(windows)]
 fn print_window(hwnd: HWND, width: i32, height: i32) -> Option<Img> {
     unsafe {
         let window_dc = GetWindowDC(hwnd);
@@ -160,6 +181,12 @@ impl HwndCapture {
         Self { window_title: window_title.into(), hwnd: None }
     }
 
+    #[cfg(not(windows))]
+    pub fn capture(&mut self) -> Option<Img> {
+        None
+    }
+
+    #[cfg(windows)]
     pub fn capture(&mut self) -> Option<Img> {
         let mut hwnd = self.hwnd.filter(|h| window_size(*h).is_some());
         if hwnd.is_none() {
@@ -208,6 +235,7 @@ pub fn is_frame_blank(frame: Option<&Img>) -> bool {
 
 /// The compositor's mirror texture, copied through a CPU staging texture. Acquired once and read
 /// every frame: releasing it each frame makes SteamVR serve stale frames (ValveSoftware/openvr#1888).
+#[cfg(windows)]
 struct D3d11Mirror {
     context: ID3D11DeviceContext,
     _device: ID3D11Device,
@@ -219,6 +247,7 @@ struct D3d11Mirror {
     bgra: bool,
 }
 
+#[cfg(windows)]
 impl D3d11Mirror {
     fn new(session: &Session, eye: i32) -> anyhow::Result<Self> {
         let adapter_index = session.system()?.dxgi_output_info();
@@ -303,6 +332,23 @@ impl D3d11Mirror {
             unsafe { compositor.release_mirror_texture_d3d11(self.view) };
         }
     }
+}
+
+/// Linux: there is no mirror to read (D3D11 is Windows')
+#[cfg(not(windows))]
+enum D3d11Mirror {}
+
+#[cfg(not(windows))]
+impl D3d11Mirror {
+    fn new(_: &Session, _: i32) -> anyhow::Result<Self> {
+        anyhow::bail!("SteamVR's mirror texture is read through D3D11, on Windows only")
+    }
+
+    fn read(&self) -> anyhow::Result<Img> {
+        match *self {}
+    }
+
+    fn close(self, _: &Session) {}
 }
 
 /// OpenVRMirrorCapture: joins the shared session lazily; any failure releases everything so the

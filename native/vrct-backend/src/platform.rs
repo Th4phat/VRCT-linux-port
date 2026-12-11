@@ -1,6 +1,8 @@
 //! Processes (models/process_check.py and psutil's name()): whether SteamVR / VRChat is running,
 //! and the executable name of a process.
+#[cfg(windows)]
 use windows_sys::Win32::Foundation::CloseHandle;
+#[cfg(windows)]
 use windows_sys::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION};
 
 pub use vrct_openvr::{is_process_running, is_steamvr_running};
@@ -9,6 +11,7 @@ use serde_json::Value;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs};
 
 /// Bytes waiting in a pipe; None when `file` is not a pipe or the pipe is closed
+#[cfg(windows)]
 pub fn pipe_available(file: &std::fs::File) -> Option<u32> {
     use std::os::windows::io::AsRawHandle;
     use windows_sys::Win32::System::Pipes::PeekNamedPipe;
@@ -20,7 +23,9 @@ pub fn pipe_available(file: &std::fs::File) -> Option<u32> {
 }
 
 /// isAvailableWebSocketServer: an IPv4 TCP socket with SO_REUSEADDR binds to host:port (on Windows
-/// that also succeeds on a port another socket listens on without exclusive use, as in Python)
+/// that also succeeds on a port another socket listens on without exclusive use, as in Python; on
+/// Linux it fails there and succeeds on a port left in TIME_WAIT, as the servers' own bind does:
+/// std's TcpListener sets SO_REUSEADDR on Unix)
 pub fn is_available_server(host: &str, port: i64) -> bool {
     let Ok(port) = u16::try_from(port) else { return false };
     let Some(addr) = (host, port).to_socket_addrs().ok().and_then(|mut a| a.find(SocketAddr::is_ipv4)) else {
@@ -54,6 +59,7 @@ pub fn ip_address(value: &Value) -> Option<IpAddr> {
 }
 
 /// The executable's file name of a process (psutil.Process(pid).name())
+#[cfg(windows)]
 pub fn process_name(pid: u32) -> Option<String> {
     unsafe {
         let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
@@ -72,7 +78,22 @@ pub fn process_name(pid: u32) -> Option<String> {
     }
 }
 
+/// The name of a process as psutil's name() on Linux: /proc's comm, which the kernel cuts at 15
+/// bytes, completed from the command line's first word when that starts with it
+#[cfg(not(windows))]
+pub fn process_name(pid: u32) -> Option<String> {
+    let comm = std::fs::read_to_string(format!("/proc/{pid}/comm")).ok()?.trim_end_matches('\n').to_string();
+    if comm.len() < 15 {
+        return Some(comm);
+    }
+    let cmdline = std::fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
+    let first = String::from_utf8_lossy(cmdline.split(|&b| b == 0).next().unwrap_or_default()).into_owned();
+    let name = first.rsplit('/').next().unwrap_or_default();
+    Some(if name.starts_with(&comm) { name.to_string() } else { comm })
+}
+
 /// The bytes this user may still write on the drive of `dir` (None: not known)
+#[cfg(windows)]
 pub fn free_space(dir: &std::path::Path) -> Option<u64> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
@@ -82,7 +103,18 @@ pub fn free_space(dir: &std::path::Path) -> Option<u64> {
     (ok != 0).then_some(free)
 }
 
+/// The bytes this user may still write on the file system of `dir` (None: not known)
+#[cfg(not(windows))]
+pub fn free_space(dir: &std::path::Path) -> Option<u64> {
+    use std::os::unix::ffi::OsStrExt;
+    let path = std::ffi::CString::new(dir.as_os_str().as_bytes()).ok()?;
+    // SAFETY: a NUL-terminated path and a statvfs to fill (libc's has private padding: zeroed)
+    let mut stat: libc::statvfs = unsafe { std::mem::zeroed() };
+    (unsafe { libc::statvfs(path.as_ptr(), &mut stat) } == 0).then(|| stat.f_bavail as u64 * stat.f_frsize as u64)
+}
+
 /// The ids of this process's threads now
+#[cfg(windows)]
 pub fn thread_ids() -> std::collections::HashSet<u32> {
     use windows_sys::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Thread32First, Thread32Next, THREADENTRY32,
                                                            TH32CS_SNAPTHREAD};
@@ -109,6 +141,7 @@ pub fn thread_ids() -> std::collections::HashSet<u32> {
 }
 
 /// background_priority: a thread below normal priority (heavy work after VR UI and VRChat)
+#[cfg(windows)]
 pub fn lower_thread(id: u32) -> bool {
     use windows_sys::Win32::System::Threading::{OpenThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL, THREAD_SET_INFORMATION};
     unsafe {
@@ -123,6 +156,7 @@ pub fn lower_thread(id: u32) -> bool {
 }
 
 /// lowerCurrentThread
+#[cfg(windows)]
 pub fn lower_current_thread() {
     use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL};
     unsafe {
@@ -130,7 +164,22 @@ pub fn lower_current_thread() {
     }
 }
 
+// Linux: the thread priorities are the chat-bubble OCR's, which needs Windows' window capture: no-ops
+#[cfg(not(windows))]
+pub fn thread_ids() -> std::collections::HashSet<u32> {
+    std::collections::HashSet::new()
+}
+
+#[cfg(not(windows))]
+pub fn lower_thread(_: u32) -> bool {
+    false
+}
+
+#[cfg(not(windows))]
+pub fn lower_current_thread() {}
+
 /// _quitApp: the process that started this one (the UI) is ended
+#[cfg(windows)]
 pub fn terminate_parent() {
     use windows_sys::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW,
                                                            PROCESSENTRY32W, TH32CS_SNAPPROCESS};
@@ -163,6 +212,13 @@ pub fn terminate_parent() {
     }
 }
 
+/// _quitApp: the process that started this one (the UI) is asked to end
+#[cfg(not(windows))]
+pub fn terminate_parent() {
+    // SAFETY: a signal to a process id
+    unsafe { libc::kill(std::os::unix::process::parent_id() as libc::pid_t, libc::SIGTERM) };
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -180,10 +236,22 @@ mod tests {
     }
 
     #[test]
+    #[cfg(windows)]
     fn finds_this_process() {
         let me = process_name(std::process::id()).unwrap();
         assert!(me.to_lowercase().ends_with(".exe"));
         assert!(is_process_running(&me.to_uppercase()));
         assert!(!is_process_running("no-such-process-0a9f3c.exe"));
+    }
+
+    // the test program's name is longer than comm's 15 bytes: completed from the command line
+    #[test]
+    #[cfg(not(windows))]
+    fn names_this_process_and_the_free_space() {
+        let exe = std::env::current_exe().unwrap();
+        assert_eq!(process_name(std::process::id()).as_deref(), exe.file_name().and_then(|n| n.to_str()));
+        assert_eq!(process_name(u32::MAX), None);
+        assert!(free_space(&std::env::temp_dir()).is_some_and(|free| free > 0));
+        assert_eq!(free_space(std::path::Path::new("/no/such/dir")), None);
     }
 }

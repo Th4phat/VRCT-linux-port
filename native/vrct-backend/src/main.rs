@@ -2,11 +2,13 @@
 //! pushes go to stdout; nothing is written to stderr (the UI takes any line there for a fatal error).
 use anyhow::Result;
 use serde_json::Value;
+#[cfg(windows)]
 use std::ffi::CStr;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
+#[cfg(windows)]
 use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleA, LoadLibraryExW, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR, LOAD_LIBRARY_SEARCH_SYSTEM32};
 use vrct_backend::app::{init, routes, App, Model};
 use vrct_backend::config::{executable_dir, Config, Env};
@@ -33,6 +35,7 @@ fn panic_hook() {
 
 /// The DLLs are in `_internal` (the installed layout): it joins the search path of LoadLibrary and
 /// of the DLLs loaded at first use (ctranslate2.dll and what it needs)
+#[cfg(windows)]
 fn add_dll_directory(dir: &std::path::Path) {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::System::LibraryLoader::{AddDllDirectory, SetDefaultDllDirectories};
@@ -44,6 +47,7 @@ fn add_dll_directory(dir: &std::path::Path) {
 }
 
 /// The native libraries read getenv(). Keep the CRT and Win32 environments in sync.
+#[cfg(windows)]
 fn set_runtime_env(name: &CStr, value: &CStr) -> i32 {
     unsafe extern "C" {
         fn _putenv_s(name: *const std::ffi::c_char, value: *const std::ffi::c_char) -> i32;
@@ -54,6 +58,7 @@ fn set_runtime_env(name: &CStr, value: &CStr) -> i32 {
 
 /// Pin the ROCm CT2 for the executable's delay import. On failure only the CPU edition's
 /// _internal directory remains on the search path.
+#[cfg(windows)]
 fn preload_rocm(resources: &std::path::Path) -> bool {
     use std::os::windows::ffi::OsStrExt;
     let rocm = resources.join("ct2-rocm");
@@ -100,8 +105,13 @@ fn preload_rocm(resources: &std::path::Path) -> bool {
 }
 
 fn main() -> Result<()> {
+    // Linux: the child servers are forked on this thread, which lives as long as the process
+    #[cfg(not(windows))]
+    let spawner = vrct_backend::local_server::Spawner::new();
+    #[cfg(windows)]
     let crt_errno = set_runtime_env(c"AMD_COMGR_CACHE", c"0");
     // GetModuleHandle only observes the module table and never loads a DLL.
+    #[cfg(windows)]
     let before_load = unsafe {
         GetModuleHandleA(c"amdhip64_7.dll".as_ptr().cast()).is_null()
             && GetModuleHandleA(c"ctranslate2.dll".as_ptr().cast()).is_null()
@@ -109,27 +119,42 @@ fn main() -> Result<()> {
     // Physical px in every window API (vrct-overlay's window.rs: the VR panel's size, capture and
     // input). DPI-unaware, Windows would scale them to 96 DPI at any display scale but 100%.
     // A failure is logged once the working directory (where error.log is) is set
+    #[cfg(windows)]
     let dpi_error = unsafe {
         use windows_sys::Win32::UI::HiDpi::{SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
         (SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) == 0).then(std::io::Error::last_os_error)
     };
     let local = executable_dir();
     let resources = local.join("_internal");
+    // Linux: the bundled data elsewhere (a development build); the shared libraries follow the rpath
+    #[cfg(not(windows))]
+    let resources = std::env::var_os("VRCT_INTERNAL_DIR").map_or(resources, PathBuf::from);
+    #[cfg(windows)]
     add_dll_directory(&resources);
     // config.json, the logs and the weights are beside the executable, as the frozen Python build
+    // (Linux: in the data directory, as the executable's may be read-only)
+    // (absolute: PATH_LOCAL is joined after the working directory became it)
+    #[cfg(not(windows))]
+    let local = std::path::absolute(vrct_backend::config::data_dir())?;
     std::env::set_current_dir(&local)?;
     logs::PROCESS.clear();
+    #[cfg(windows)]
     logs::PROCESS.write(&format!("AMD_COMGR_CACHE={} (set before HIP/CT2 load: {before_load}, CRT errno: {crt_errno})", std::env::var("AMD_COMGR_CACHE")?));
     panic_hook();
+    #[cfg(windows)]
     if let Some(e) = dpi_error {
         logs::error("SetProcessDpiAwarenessContext", &e);
     }
+    #[cfg(windows)]
     let rocm = if crt_errno == 0 {
         preload_rocm(&resources)
     } else {
         logs::PROCESS.write("Skipping ROCm: could not disable the COMGR cache in the C runtime");
         false
     };
+    // Linux: the CPU edition only
+    #[cfg(not(windows))]
+    let rocm = false;
     // what the native libraries print (CTranslate2's logs, drivers) goes to error.log
     vrct_ct2::redirect_stderr(&PathBuf::from("error.log"));
 
@@ -159,10 +184,6 @@ fn main() -> Result<()> {
     }));
     app::register_error_hook(&app);
 
-    let dispatcher = Dispatcher::new(app.clone(), routes::all_routes());
-    dispatcher.start_receiver();
-    dispatcher.start_workers(WORKERS);
-
     // escalateShutdown: once; the process ends after the shutdown, or WATCHDOG_GRACE at the latest
     let escalated = Arc::new(AtomicBool::new(false));
     let me = app.me();
@@ -182,6 +203,10 @@ fn main() -> Result<()> {
             std::process::exit(0);
         });
     };
+    let dispatcher = Dispatcher::new(app.clone(), routes::all_routes());
+    // Linux: the end of stdin (the UI gone) escalates at once, the watchdog's timeout not waited for
+    dispatcher.start_receiver(escalate.clone());
+    dispatcher.start_workers(WORKERS);
     // an exception out of Controller.init ended the Python process (the UI shows it closed)
     if let Err(e) = init::init(&app, escalate) {
         logs::error("init", &format!("{e:#}"));
@@ -191,7 +216,10 @@ fn main() -> Result<()> {
         std::process::exit(1);
     }
     dispatcher.set_initialized();
+    #[cfg(windows)]
     loop {
         std::thread::sleep(Duration::from_secs(1));
     }
+    #[cfg(not(windows))]
+    spawner.serve()
 }

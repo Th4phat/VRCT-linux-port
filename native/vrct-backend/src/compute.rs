@@ -1,14 +1,18 @@
 //! CTranslate2 compute devices. Both CUDA and ROCm call their GPU device "cuda".
+//! Linux: the CPU edition only; no GPU library is looked for (the GPU helpers below stay unused).
+#![cfg_attr(not(windows), allow(dead_code))]
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::ffi::CStr;
 use std::path::Path;
+#[cfg(windows)]
 use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleA, GetProcAddress, LoadLibraryW};
 
 const CUBLAS: &str = "cublas64_12.dll";
 
 /// The largest dedicated video memory of the hardware adapters, rounded to whole GiB (telemetry
 /// sends it only as a coarse bucket)
+#[cfg(windows)]
 pub fn max_vram_gib() -> Option<u64> {
     use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE};
     let factory: IDXGIFactory1 = unsafe { CreateDXGIFactory1() }.ok()?;
@@ -19,6 +23,13 @@ pub fn max_vram_gib() -> Option<u64> {
         .max()
 }
 
+// shortcut: Linux telemetry says "none", a DRM sysfs read (mem_info_vram_total) if the bucket is wanted
+#[cfg(not(windows))]
+pub fn max_vram_gib() -> Option<u64> {
+    None
+}
+
+#[cfg(windows)]
 fn load(name: &str) -> Option<windows_sys::Win32::Foundation::HMODULE> {
     let wide: Vec<u16> = name.encode_utf16().chain([0]).collect();
     let module = unsafe { LoadLibraryW(wide.as_ptr()) };
@@ -37,6 +48,7 @@ fn device_name(get_name: DeviceGetName, device: i32) -> String {
     String::from_utf8_lossy(&buffer[..end]).into_owned()
 }
 
+#[cfg(windows)]
 fn nvidia_names(count: usize) -> Vec<String> {
     if count == 0 || load(CUBLAS).is_none() {
         return vec![];
@@ -108,6 +120,17 @@ impl HipProperties {
     }
 }
 
+#[cfg(not(windows))]
+fn nvidia_names(_: usize) -> Vec<String> {
+    vec![]
+}
+
+#[cfg(not(windows))]
+fn radeon_devices(_: usize, _: &Path) -> Vec<(usize, String)> {
+    vec![]
+}
+
+#[cfg(windows)]
 fn radeon_devices(count: usize, resources: &Path) -> Vec<(usize, String)> {
     let supported = bundled_arches(resources);
     // preload_rocm pinned this System32 module.

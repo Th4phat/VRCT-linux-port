@@ -209,6 +209,10 @@ impl OcrPipeline {
     /// start: the models load here (both), then the worker starts. `on_text(text, language)`:
     /// language None for "auto".
     pub fn start(models: Models, settings: Settings, on_text: OnText, log: Log) -> Result<Self, StartError> {
+        if cfg!(not(windows)) {
+            log("OCR pipeline: VRChat's window cannot be captured on Linux, refusing to start".into());
+            return Err("OCR_DISABLED_ENGINE_UNAVAILABLE");
+        }
         if !models.detector.is_file() || !models.rapidocr.is_dir() {
             log("OCR pipeline: engine or opencv unavailable, refusing to start".into());
             return Err("OCR_DISABLED_ENGINE_UNAVAILABLE");

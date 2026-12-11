@@ -57,6 +57,7 @@ fn start(child: &str, name: &str, timeout: Duration) -> anyhow::Result<LocalServ
     LocalServer::start(&fake_server(), &fake_args(child, &["{port}"]), "/health", timeout, &log(name))
 }
 
+#[cfg(windows)]
 fn alive(pid: u32) -> bool {
     use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::Threading::{GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
@@ -70,6 +71,13 @@ fn alive(pid: u32) -> bool {
         CloseHandle(handle);
         ok && code == 259 // STILL_ACTIVE
     }
+}
+
+/// A zombie has ended too (its parent has not reaped it yet)
+#[cfg(not(windows))]
+fn alive(pid: u32) -> bool {
+    std::fs::read_to_string(format!("/proc/{pid}/stat"))
+        .is_ok_and(|stat| stat.rsplit_once(") ").is_some_and(|(_, rest)| !rest.starts_with('Z')))
 }
 
 fn get(url: &str) -> u16 {
@@ -112,6 +120,51 @@ fn dropping_the_server_kills_the_process() {
     assert!(alive(pid));
     drop(server);
     assert!(!alive(pid));
+}
+
+/// VRCT on Linux: the child servers forked on the main thread (a Spawner) while a short-lived thread
+/// starts one; the server's process id goes to the file in the first argument
+#[test]
+#[cfg(not(windows))]
+fn child_parent() {
+    let Some(args) = child_args("child_parent") else { return };
+    let spawner = vrct_backend::local_server::Spawner::new();
+    std::thread::spawn(move || {
+        let server = start("child_ready", "parent", Duration::from_secs(20)).unwrap();
+        std::fs::write(&args[0], server.pid().to_string()).unwrap();
+        std::mem::forget(server); // left to PR_SET_PDEATHSIG
+    });
+    spawner.serve()
+}
+
+#[test]
+#[cfg(not(windows))]
+fn a_server_ends_with_vrct_killed_by_sigkill() {
+    let pid_file = log("parent.pid");
+    let _ = std::fs::remove_file(&pid_file);
+    let mut parent = std::process::Command::new(fake_server())
+        .args(fake_args("child_parent", &[&pid_file.to_string_lossy()]))
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let deadline = std::time::Instant::now() + Duration::from_secs(20);
+    let pid: u32 = loop {
+        if let Some(pid) = std::fs::read_to_string(&pid_file).ok().and_then(|p| p.trim().parse().ok()) {
+            break pid;
+        }
+        assert!(std::time::Instant::now() < deadline, "the server did not start");
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    // the end of the thread that started it does not end it
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(alive(pid));
+    parent.kill().unwrap();
+    parent.wait().unwrap();
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while alive(pid) {
+        assert!(std::time::Instant::now() < deadline, "the server outlived VRCT");
+        std::thread::sleep(Duration::from_millis(50));
+    }
 }
 
 #[test]

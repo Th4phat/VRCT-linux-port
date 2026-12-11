@@ -549,7 +549,13 @@ pub fn set_disable_telemetry(app: &App, _: Data) -> Result<Reply> {
 }
 
 fn explorer(path: &std::path::Path) -> Result<Reply> {
+    #[cfg(windows)]
     std::process::Command::new("explorer").arg(path).spawn()?;
+    // Linux: the file manager through xdg-open, in the background of a shell that ends at once (no
+    // child left to reap); its output kept off stdout, the UI's channel
+    #[cfg(not(windows))]
+    std::process::Command::new("sh").args(["-c", "xdg-open \"$1\" &", "sh"]).arg(path)
+        .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).status()?;
     Ok(Reply::ok(true))
 }
 
@@ -1016,14 +1022,30 @@ mod tests {
         // a file that cannot go (held open without sharing): an error with the OS's, not installed any more
         let small = root.join("weights/whisper/small");
         std::fs::create_dir_all(&small).unwrap();
-        use std::os::windows::fs::OpenOptionsExt;
-        let held = std::fs::File::options().create(true).write(true).truncate(true).share_mode(0).open(small.join("model.bin")).unwrap();
+        #[cfg(windows)]
+        let held = {
+            use std::os::windows::fs::OpenOptionsExt;
+            std::fs::File::options().create(true).write(true).truncate(true).share_mode(0).open(small.join("model.bin")).unwrap()
+        };
+        // Linux: an open file can go; one in a read-only folder cannot (unless run as root)
+        #[cfg(not(windows))]
+        let held = {
+            use std::os::unix::fs::PermissionsExt;
+            let file = std::fs::File::create(small.join("model.bin")).unwrap();
+            std::fs::set_permissions(&small, std::fs::Permissions::from_mode(0o555)).unwrap();
+            file
+        };
         app.config.put_item("SELECTABLE_WHISPER_WEIGHT_TYPE_DICT", "small", json!(true));
         let failed = delete_model(&app, Some(json!("small"))).unwrap();
         assert_eq!((failed.status, failed.result["error_code"].clone()), (400, json!("WEIGHT_DELETE_FAILED")));
         assert!(failed.result["details"]["error"].as_str().is_some_and(|e| !e.is_empty()), "{}", failed.result);
         assert_eq!(app.config.get("SELECTABLE_WHISPER_WEIGHT_TYPE_DICT")["small"], json!(false));
         drop(held);
+        #[cfg(not(windows))]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&small, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
         ipc::take_printed();
     }
 

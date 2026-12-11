@@ -271,7 +271,11 @@ impl SpeechCpp {
             let started = (|| {
                 let path = model.dir(&app.config.env().path_local).join(&model.weights.files[0].path);
                 let log = app.config.env().path_local.join("logs").join(format!("speech_server_{}.log", model.id));
-                let server = start(&app.model.resources.speech_exe(), &path, &device, &log)?;
+                let exe = app.model.resources.speech_exe();
+                // Linux: a speech.cpp built or installed elsewhere
+                #[cfg(not(windows))]
+                let exe = std::env::var_os("VRCT_SPEECH_EXE").map_or(exe, std::path::PathBuf::from);
+                let server = start(&exe, &path, &device, &log)?;
                 Ok::<_, anyhow::Error>(Running { server, http: Http::local()? })
             })();
             let mut g = app.speech.inner.lock().unwrap();
