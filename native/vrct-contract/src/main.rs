@@ -131,7 +131,14 @@ fn copy_tree(src: &Path, dst: &Path, skip: &[&str]) -> Result<()> {
     Ok(())
 }
 
+/// A symbolic link so the copy reads the real model weights (the junction's place outside Windows).
+#[cfg(not(windows))]
+fn junction(link: &Path, target: &Path) -> Result<()> {
+    std::os::unix::fs::symlink(target, link).with_context(|| format!("symlink {}", link.display()))
+}
+
 /// A directory junction (no admin rights needed) so the copy reads the real model weights.
+#[cfg(windows)]
 fn junction(link: &Path, target: &Path) -> Result<()> {
     let status = Command::new("cmd")
         .args(["/C", "mklink", "/J"])
@@ -161,6 +168,12 @@ fn fresh_run_dir(name: &str) -> Result<PathBuf> {
     Ok(dir)
 }
 
+#[cfg(not(windows))]
+fn is_junction(_: &Path) -> bool {
+    false
+}
+
+#[cfg(windows)]
 fn is_junction(p: &Path) -> bool {
     use std::os::windows::fs::MetadataExt;
     const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
@@ -399,9 +412,38 @@ fn accept(report: &Path, out: &Path) -> Result<()> {
     Ok(())
 }
 
+/// The values a baseline recorded on Windows has in its place on this platform: the platform's own by
+/// design (the audio host, vrct_audio::devices::HOST_NAME), nothing else
+#[cfg(not(windows))]
+const PLATFORM_VALUES: &[(&str, &str)] = &[("Windows WASAPI", "PulseAudio")];
+#[cfg(windows)]
+const PLATFORM_VALUES: &[(&str, &str)] = &[];
+
+/// A baseline's answers as expected on this platform (PLATFORM_VALUES swapped wherever they are)
+fn for_this_platform(v: &mut Value) {
+    match v {
+        Value::String(s) => {
+            if let Some((_, here)) = PLATFORM_VALUES.iter().find(|(windows, _)| windows == s) {
+                *s = here.to_string();
+            }
+        }
+        Value::Array(a) => a.iter_mut().for_each(for_this_platform),
+        Value::Object(m) => m.values_mut().for_each(for_this_platform),
+        _ => {}
+    }
+}
+
+fn read_report(path: &Path) -> Result<Report> {
+    let mut v: Value = serde_json::from_str(&fs::read_to_string(path)?)?;
+    if v["backend"] == "baseline" {
+        for_this_platform(&mut v);
+    }
+    Ok(serde_json::from_value(v)?)
+}
+
 fn compare(a: &Path, b: &Path) -> Result<bool> {
-    let a: Report = serde_json::from_str(&fs::read_to_string(a)?)?;
-    let b: Report = serde_json::from_str(&fs::read_to_string(b)?)?;
+    let a: Report = read_report(a)?;
+    let b: Report = read_report(b)?;
     let rules: BTreeMap<&str, Rule> = a.cases.iter().map(|c| (c.endpoint.as_str(), c.rule)).collect();
     let mut diffs = Vec::new();
     // the start-up bundle: every /get/data/* value, with the rule of that endpoint's case
@@ -461,6 +503,8 @@ fn main() -> Result<()> {
             }
             let mut cmd = Command::new(dir.join(exe.file_name().unwrap()));
             cmd.current_dir(&dir);
+            // config.json, logs and weights in the copy outside Windows too (there they go to the data folder)
+            cmd.env("VRCT_DATA_DIR", &dir);
             run(&name, cmd, &out)?;
             if let Some(baseline) = arg(&args, "--against") {
                 if !compare(Path::new(&baseline), &out)? {
@@ -478,5 +522,19 @@ fn main() -> Result<()> {
         }
         Some("accept") => accept(Path::new(args.get(1).context("report.json")?), &crate_dir().join("baseline.json")),
         _ => bail!("usage: vrct-contract run --exe <exe> [--weights <dir>] --name <n> --out <json> [--against <baseline.json>]\n       vrct-contract compare <a.json> <b.json>\n       vrct-contract accept <report.json>"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The checked-in baseline reads as a report, and on Linux its audio host is the Linux one
+    #[test]
+    fn baseline_reads_for_this_platform() {
+        let report = read_report(&crate_dir().join("baseline.json")).unwrap();
+        let host = &report.init["/get/data/selected_mic_host"];
+        assert_eq!(host, if cfg!(windows) { "Windows WASAPI" } else { "PulseAudio" });
+        assert_eq!(report.init["/get/data/selectable_mic_host_list"], json!([host]));
     }
 }

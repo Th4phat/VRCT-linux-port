@@ -9,6 +9,7 @@
 //! share one and the last `Session` dropped shuts it down.
 use std::ffi::{c_char, c_void, CStr, CString};
 use std::sync::{Mutex, OnceLock};
+#[cfg(windows)]
 use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
 
 pub mod tables;
@@ -168,7 +169,15 @@ pub fn use_dll(path: std::path::PathBuf) -> bool {
     DLL_PATH.set(path).is_ok()
 }
 
+/// Not loaded outside Windows: tables.rs and the structures are the Windows x64 ones (OpenVR packs
+/// some of them differently on Linux), so every `acquire` fails and VR reports itself unavailable
+#[cfg(not(windows))]
+fn api() -> Result<&'static Api, Error> {
+    Err(err(-1, "OpenVR (SteamVR) is not available on this platform"))
+}
+
 /// openvr_api.dll from the executable's folder or its `_internal` (or use_dll's), once
+#[cfg(windows)]
 fn api() -> Result<&'static Api, Error> {
     static API: OnceLock<Result<Api, Error>> = OnceLock::new();
     API.get_or_init(|| unsafe {
@@ -198,10 +207,12 @@ fn api() -> Result<&'static Api, Error> {
     }).as_ref().map_err(Clone::clone)
 }
 
+#[cfg(windows)]
 trait WideNull {
     fn encode_wide_null(&self) -> Vec<u16>;
 }
 
+#[cfg(windows)]
 impl WideNull for std::ffi::OsStr {
     fn encode_wide_null(&self) -> Vec<u16> {
         use std::os::windows::ffi::OsStrExt;
@@ -222,8 +233,16 @@ pub fn is_process_running(name: &str) -> bool {
     !matches!(process_id(name), Ok(None))
 }
 
+/// Outside Windows no SteamVR process is looked for: OpenVR is not loaded there (see `api`), so
+/// SteamVR counts as not running
+#[cfg(not(windows))]
+fn process_id(_name: &str) -> Result<Option<u32>, ()> {
+    Ok(None)
+}
+
 /// The id of a process named `name` (case-insensitive): None when none runs, Err when the processes
 /// cannot be listed
+#[cfg(windows)]
 fn process_id(name: &str) -> Result<Option<u32>, ()> {
     use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::System::Diagnostics::ToolHelp::{
@@ -254,11 +273,33 @@ fn process_id(name: &str) -> Result<Option<u32>, ()> {
 
 /// One running process watched for its end: SteamVR's server, which may end without VREvent_Quit
 /// (a crash, killed), leaving the connection dead
+#[cfg(windows)]
 pub struct ProcessWatch(windows_sys::Win32::Foundation::HANDLE);
 
+/// Never made outside Windows (no process is found there, see `process_id`)
+#[cfg(not(windows))]
+pub struct ProcessWatch(());
+
+#[cfg(not(windows))]
+impl ProcessWatch {
+    pub fn find(_name: &str) -> Option<Self> {
+        None
+    }
+
+    pub fn open(_id: u32) -> Option<Self> {
+        None
+    }
+
+    pub fn exited(&self) -> bool {
+        true
+    }
+}
+
 // the handle is only waited on (any thread)
+#[cfg(windows)]
 unsafe impl Send for ProcessWatch {}
 
+#[cfg(windows)]
 impl ProcessWatch {
     pub fn find(name: &str) -> Option<Self> {
         Self::open(process_id(name).ok()??)
@@ -279,6 +320,7 @@ impl ProcessWatch {
     }
 }
 
+#[cfg(windows)]
 impl Drop for ProcessWatch {
     fn drop(&mut self) {
         unsafe { windows_sys::Win32::Foundation::CloseHandle(self.0) };
@@ -973,7 +1015,7 @@ mod input_layout_tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod process_tests {
     use super::ProcessWatch;
 

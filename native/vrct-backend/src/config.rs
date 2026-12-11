@@ -21,8 +21,9 @@ const DEBOUNCE: Duration = Duration::from_secs(2);
 /// The suffixes a beta / release-candidate version has (the installer's .onInit decides the same way)
 const BETA_MARKERS: [&str; 2] = ["-beta", "-rc"];
 /// The audio hosts of the Python backend's PortAudio: the Rust backend has WASAPI only, they move there
+/// (PulseAudio on Linux: a config.json brought from Windows moves there too)
 const PORTAUDIO_HOSTS: [&str; 4] = ["MME", "Windows DirectSound", "Windows WDM-KS", "Windows WASAPI"];
-pub const RUST_HOST_NAME: &str = "Windows WASAPI";
+pub const RUST_HOST_NAME: &str = vrct_audio::devices::HOST_NAME;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Type {
@@ -750,6 +751,40 @@ pub fn executable_dir() -> PathBuf {
     std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)).unwrap_or_else(|| PathBuf::from("."))
 }
 
+/// Where config.json, logs/, weights/, ime/ and the caches are written (PATH_LOCAL): the
+/// executable's folder on Windows, as the frozen Python build. The bundled, read-only data stays
+/// in executable_dir()/_internal.
+#[cfg(windows)]
+pub fn data_dir() -> PathBuf {
+    executable_dir()
+}
+
+/// Where config.json, logs/, weights/, ime/ and the caches are written (PATH_LOCAL), not beside
+/// the executable (an AppImage is read-only): $VRCT_DATA_DIR, else $XDG_DATA_HOME/vrct, else
+/// $HOME/.local/share/vrct, made when missing. The bundled, read-only data stays in
+/// executable_dir()/_internal.
+#[cfg(not(windows))]
+pub fn data_dir() -> PathBuf {
+    let dir = data_dir_from(std::env::var_os("VRCT_DATA_DIR"), std::env::var_os("XDG_DATA_HOME"), std::env::var_os("HOME"));
+    // a folder that cannot be made fails the first write into it, which is logged there
+    let _ = std::fs::create_dir_all(&dir);
+    dir
+}
+
+/// data_dir's rule: VRCT_DATA_DIR when not empty, XDG_DATA_HOME when absolute (the XDG Base
+/// Directory rule: a relative one is ignored), else HOME's default
+#[cfg(not(windows))]
+fn data_dir_from(data_dir: Option<std::ffi::OsString>, xdg_data_home: Option<std::ffi::OsString>,
+                 home: Option<std::ffi::OsString>) -> PathBuf {
+    if let Some(dir) = data_dir.filter(|d| !d.is_empty()) {
+        return PathBuf::from(dir);
+    }
+    if let Some(xdg) = xdg_data_home.map(PathBuf::from).filter(|x| x.is_absolute()) {
+        return xdg.join("vrct");
+    }
+    PathBuf::from(home.unwrap_or_default()).join(".local").join("share").join("vrct")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -758,10 +793,10 @@ mod tests {
         Env {
             path_local: dir.to_path_buf(),
             compute_devices: vec![json!({"device": "cpu", "device_index": 0, "device_name": "cpu", "compute_types": ["auto", "float32", "int8"]})],
-            default_mic: ("Windows WASAPI".into(), "Mic A".into()),
+            default_mic: (RUST_HOST_NAME.into(), "Mic A".into()),
             default_speaker: "Speaker A".into(),
             devices: Arc::new(|| DeviceLists {
-                mic: vec![("Windows WASAPI".into(), vec!["Mic A".into(), "Microphone (Realtek High Definition Audio)".into()])],
+                mic: vec![(RUST_HOST_NAME.into(), vec!["Mic A".into(), "Microphone (Realtek High Definition Audio)".into()])],
                 speaker: vec!["Speaker A".into()],
             }),
             transcription_lang: json!({"Japanese": {"Japan": {"Google": "ja-JP"}}, "English": {"United States": {"Google": "en-US"}}}),
@@ -835,9 +870,9 @@ mod tests {
             assert_eq!(c.set(name, json!(["a", 1, "a", "b"])), Ok(()));
             assert_eq!(c.get(name), json!(["a", "b"]));
         }
-        // the Rust backend's devices: PortAudio hosts move to WASAPI, an MME name cut at 31 characters
+        // the Rust backend's devices: PortAudio hosts move to WASAPI (PulseAudio on Linux), an MME name cut at 31 characters
         c.set("SELECTED_MIC_HOST", json!("MME")).unwrap();
-        assert_eq!(c.get("SELECTED_MIC_HOST"), json!("Windows WASAPI"));
+        assert_eq!(c.get("SELECTED_MIC_HOST"), json!(RUST_HOST_NAME));
         c.set("SELECTED_MIC_DEVICE", json!("Microphone (Realtek High Defini")).unwrap();
         assert_eq!(c.get("SELECTED_MIC_DEVICE"), json!("Microphone (Realtek High Definition Audio)"));
         assert!(c.set("SELECTED_SPEAKER_DEVICE", json!("nope")).is_err());
@@ -850,5 +885,16 @@ mod tests {
         assert_eq!(saved["UI_LANGUAGE"], json!("ja"));
         assert!(saved.get("VERSION").is_none() && saved.get("ENABLE_TRANSLATION").is_none());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Contract C3's three steps (an empty VRCT_DATA_DIR and a relative XDG_DATA_HOME do not count)
+    #[cfg(not(windows))]
+    #[test]
+    fn data_dir_rule() {
+        let s = |v: &str| Some(std::ffi::OsString::from(v));
+        assert_eq!(data_dir_from(s("/data"), s("/xdg"), s("/home/u")), PathBuf::from("/data"));
+        assert_eq!(data_dir_from(s(""), s("/xdg"), s("/home/u")), PathBuf::from("/xdg/vrct"));
+        assert_eq!(data_dir_from(None, s("xdg"), s("/home/u")), PathBuf::from("/home/u/.local/share/vrct"));
+        assert_eq!(data_dir_from(None, None, s("/home/u")), PathBuf::from("/home/u/.local/share/vrct"));
     }
 }

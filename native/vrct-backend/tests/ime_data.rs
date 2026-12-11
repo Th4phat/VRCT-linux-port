@@ -136,6 +136,8 @@ fn a_missing_archive_fails_without_setting_up() {
 
 /// The real sources from GitHub (~28 MB), then RIME on them: run by hand with
 /// `cargo test -p vrct-backend --test ime_data -- --ignored` and VRCT_RIME_DLL / VRCT_RIME_OPENCC
+/// (Windows only: no librime elsewhere)
+#[cfg(windows)]
 #[test]
 #[ignore]
 fn the_real_sources_download_and_convert() {

@@ -1,11 +1,18 @@
 //! librime 1.17 (rime.dll, BSD-3) through its function table: `rime_get_api` returns RimeApi,
 //! an int (its size) followed by function pointers in rime_api.h's order. The DLL is loaded at
 //! run time from the folder given (the app's _internal).
+// `Context` is used by the Windows `Rime::load` only
+#[cfg_attr(not(windows), allow(unused_imports))]
 use anyhow::{anyhow, bail, Context as _, Result};
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::path::Path;
+#[cfg(windows)]
 use windows_sys::Win32::Foundation::HMODULE;
+#[cfg(windows)]
 use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+/// No library is loaded outside Windows (see `Rime::load`)
+#[cfg(not(windows))]
+type HMODULE = *mut c_void;
 
 type Bool = c_int;
 type SessionId = usize;
@@ -33,6 +40,7 @@ mod index {
     pub const SET_CARET_POS: usize = 74;
     pub const SELECT_CANDIDATE_ON_CURRENT_PAGE: usize = 75;
     pub const SET_INPUT: usize = 90;
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub const LAST: usize = SET_INPUT;
 }
 
@@ -121,6 +129,7 @@ fn text(p: *const c_char) -> String {
     unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned()
 }
 
+#[cfg(windows)]
 fn wide(path: &Path) -> Vec<u16> {
     use std::os::windows::ffi::OsStrExt;
     path.as_os_str().encode_wide().chain(Some(0)).collect()
@@ -137,7 +146,14 @@ unsafe impl Send for Rime {}
 unsafe impl Sync for Rime {}
 
 impl Rime {
+    /// Outside Windows no librime is shipped (the VR keyboard is Windows only): always Err
+    #[cfg(not(windows))]
+    pub fn load(dll: &Path) -> Result<Rime> {
+        bail!("cannot load {}: librime (Japanese / Chinese input) is not available on this platform", dll.display())
+    }
+
     /// Loads `dll` (rime.dll) and reads its function table
+    #[cfg(windows)]
     pub fn load(dll: &Path) -> Result<Rime> {
         let module = unsafe { LoadLibraryW(wide(dll).as_ptr()) };
         if module.is_null() {

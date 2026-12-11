@@ -32,9 +32,10 @@ impl Resources {
         self.dir.join("sudachi")
     }
 
-    /// The bundled speech.cpp server (speech.exe beside its speech.dll)
+    /// The bundled speech.cpp server (speech.exe beside its speech.dll; on Linux `speech` beside
+    /// libspeech.so.4, as in speech.cpp's linux-x64 archive)
     pub fn speech_exe(&self) -> PathBuf {
-        self.dir.join("speech").join("speech.exe")
+        self.dir.join("speech").join(if cfg!(windows) { "speech.exe" } else { "speech" })
     }
 }
 

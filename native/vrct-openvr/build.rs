@@ -3,6 +3,10 @@
 use std::path::{Path, PathBuf};
 
 fn main() {
+    // openvr_api.dll is Windows only: OpenVR is not loaded on other targets (see lib.rs `api`)
+    if std::env::var_os("CARGO_CFG_WINDOWS").is_none() {
+        return;
+    }
     let dll = Path::new(env!("CARGO_MANIFEST_DIR")).join("../third_party/openvr/openvr_api.dll");
     println!("cargo:rerun-if-changed={}", dll.display());
     assert!(dll.exists(), "no {}: run `cargo xtask fetch-native` in native/", dll.display());
