@@ -7,6 +7,8 @@ mod energy;
 #[cfg(feature = "devices")]
 pub mod endpoints;
 mod normalize;
+#[cfg(all(unix, feature = "devices"))]
+mod pulse;
 pub mod vad;
 
 pub use energy::{rms, EnergyDetector};

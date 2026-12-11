@@ -2,7 +2,8 @@
 
 Rust のバックエンド (`vrct-backend`) が使う音声処理のライブラリ。mono PCM16LE からの FLAC 生成、
 VAD 用の downmix、非 VAD の speaker の多チャンネル変換、PCM の正規化、エネルギーに基づく発話区間
-判定、`audioop` の互換処理、Silero VAD の区切りを持つ。`devices` 機能で録音デバイス (cpal の WASAPI、
+判定、`audioop` の互換処理、Silero VAD の区切りを持つ。`devices` 機能で録音デバイス (Windows は cpal の WASAPI、
+Linux は PulseAudio ネイティブプロトコルの純 Rust 実装 `pulseaudio` で PipeWire の pipewire-pulse でも動く、
 既定デバイスの追跡) も持つ。
 
 ## 契約

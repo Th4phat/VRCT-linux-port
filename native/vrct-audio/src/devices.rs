@@ -4,7 +4,9 @@
 //! (what an output device plays) is listed as "<output name> [Loopback]" as PyAudioWPatch did.
 //! A capture delivers PCM16 at the device's own rate: a microphone as mono (the channels
 //! averaged, as PortAudio did when asked for 1 channel), a loopback with all its channels.
+#[cfg(windows)]
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+#[cfg(windows)]
 use cpal::{Device, SampleFormat, StreamConfig};
 use std::collections::VecDeque;
 use std::sync::mpsc;
@@ -12,6 +14,11 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 pub const LOOPBACK_SUFFIX: &str = " [Loopback]";
+/// The host the devices are listed under (PortAudio's host name on Windows)
+#[cfg(windows)]
+pub const HOST_NAME: &str = "Windows WASAPI";
+#[cfg(unix)]
+pub const HOST_NAME: &str = "PulseAudio";
 /// What a capture keeps when nobody reads (older samples are dropped)
 const MAX_BUFFERED_SECONDS: usize = 10;
 
@@ -32,6 +39,7 @@ pub struct Devices {
     pub default_loopback: Option<String>,
 }
 
+#[cfg(windows)]
 fn info(device: &Device, loopback: bool) -> Option<DeviceInfo> {
     let name = device.name().ok()?;
     let config = if loopback { device.default_output_config() } else { device.default_input_config() }.ok()?;
@@ -43,6 +51,7 @@ fn info(device: &Device, loopback: bool) -> Option<DeviceInfo> {
 }
 
 /// The active WASAPI devices now
+#[cfg(windows)]
 pub fn list() -> Result<Devices, String> {
     let host = cpal::default_host();
     let inputs = host.input_devices().map_err(|e| e.to_string())?.filter_map(|d| info(&d, false)).collect();
@@ -55,6 +64,7 @@ pub fn list() -> Result<Devices, String> {
     })
 }
 
+#[cfg(windows)]
 fn find(name: &str) -> Result<(Device, bool), String> {
     let host = cpal::default_host();
     let (wanted, loopback) = match name.strip_suffix(LOOPBACK_SUFFIX) {
@@ -64,6 +74,11 @@ fn find(name: &str) -> Result<(Device, bool), String> {
     let mut devices = if loopback { host.output_devices() } else { host.input_devices() }.map_err(|e| e.to_string())?;
     devices.find(|d| d.name().is_ok_and(|n| n == wanted)).map(|d| (d, loopback)).ok_or_else(|| format!("no device {name:?}"))
 }
+
+#[cfg(unix)]
+mod unix;
+#[cfg(unix)]
+pub use unix::list;
 
 struct Shared {
     samples: VecDeque<i16>,
@@ -96,6 +111,7 @@ fn push_frames<T: Copy>(data: &[T], channels: usize, mono: bool, to_f32: impl Fn
 
 impl Capture {
     /// Opens `name` (an input, or "<output> [Loopback]"); None is the default input
+    #[cfg(windows)]
     pub fn open(name: Option<&str>) -> Result<Self, String> {
         let (ready_tx, ready_rx) = mpsc::channel();
         let (stop_tx, stop_rx) = mpsc::channel::<()>();

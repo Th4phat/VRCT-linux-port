@@ -7,23 +7,33 @@
 //! hysteresis as the Python version (`Selector`). The endpoints are listed again every 2 s (listing
 //! them on every poll was 7/10 of the idle CPU), and at once when a meter fails.
 use std::collections::VecDeque;
+#[cfg(windows)]
 use std::sync::mpsc;
 use std::sync::{Arc, Condvar, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+#[cfg(windows)]
+use std::time::Instant;
+#[cfg(windows)]
 use windows::core::{implement, PCWSTR};
+#[cfg(windows)]
 use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
+#[cfg(windows)]
 use windows::Win32::Foundation::PROPERTYKEY;
+#[cfg(windows)]
 use windows::Win32::Media::Audio::Endpoints::IAudioMeterInformation;
+#[cfg(windows)]
 use windows::Win32::Media::Audio::{
     eCapture, eRender, EDataFlow, ERole, IMMDevice, IMMDeviceEnumerator, IMMNotificationClient, IMMNotificationClient_Impl,
     MMDeviceEnumerator, DEVICE_STATE, DEVICE_STATE_ACTIVE,
 };
+#[cfg(windows)]
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_MULTITHREADED, STGM_READ};
 
 /// The peaks seen in the last WINDOW_SEC decide; another endpoint takes over only after being
 /// SWITCH_RATIO times louder for SWITCH_HOLD_SEC; below SILENT_THRESHOLD counts as silent
 pub const POLL_INTERVAL: Duration = Duration::from_millis(250);
 /// how often the endpoints are listed again (a new one is polled from then on)
+#[cfg(windows)]
 const LIST_INTERVAL: Duration = Duration::from_secs(2);
 const WINDOW_SEC: f64 = 3.0;
 const SILENT_THRESHOLD: f64 = 0.001;
@@ -106,8 +116,10 @@ impl Selector {
 }
 
 /// COM for the calling thread (multithreaded apartment), undone on drop
+#[cfg(windows)]
 struct Com;
 
+#[cfg(windows)]
 impl Com {
     fn init() -> Result<Self, String> {
         unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.ok().map_err(|e| e.to_string())?;
@@ -115,25 +127,30 @@ impl Com {
     }
 }
 
+#[cfg(windows)]
 impl Drop for Com {
     fn drop(&mut self) {
         unsafe { CoUninitialize() };
     }
 }
 
+#[cfg(windows)]
 fn enumerator() -> windows::core::Result<IMMDeviceEnumerator> {
     unsafe { CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL) }
 }
 
+#[cfg(windows)]
 fn friendly_name(device: &IMMDevice) -> windows::core::Result<String> {
     let store = unsafe { device.OpenPropertyStore(STGM_READ)? };
     let value = unsafe { store.GetValue(&PKEY_Device_FriendlyName)? };
     Ok(value.to_string())
 }
 
+#[cfg(windows)]
 #[implement(IMMNotificationClient)]
 struct Notifications(Arc<dyn Fn() + Send + Sync>);
 
+#[cfg(windows)]
 impl IMMNotificationClient_Impl for Notifications_Impl {
     fn OnDeviceStateChanged(&self, _id: &PCWSTR, _state: DEVICE_STATE) -> windows::core::Result<()> {
         (self.0)();
@@ -161,11 +178,13 @@ impl IMMNotificationClient_Impl for Notifications_Impl {
 }
 
 /// Calls `on_change` (from a COM thread: keep it short) while it lives
+#[cfg(windows)]
 pub struct DeviceWatcher {
     stop: Option<mpsc::Sender<()>>,
     thread: Option<std::thread::JoinHandle<()>>,
 }
 
+#[cfg(windows)]
 impl DeviceWatcher {
     pub fn start(on_change: impl Fn() + Send + Sync + 'static) -> Result<Self, String> {
         let (ready_tx, ready_rx) = mpsc::channel();
@@ -196,6 +215,7 @@ impl DeviceWatcher {
     }
 }
 
+#[cfg(windows)]
 impl Drop for DeviceWatcher {
     fn drop(&mut self) {
         drop(self.stop.take());
@@ -204,6 +224,11 @@ impl Drop for DeviceWatcher {
         }
     }
 }
+
+#[cfg(unix)]
+mod unix;
+#[cfg(unix)]
+pub use unix::DeviceWatcher;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Flow {
@@ -225,6 +250,7 @@ pub struct ActiveEndpointTracker {
 }
 
 /// The meters of the active endpoints of `flow`, the ones already open kept (one Activate per endpoint)
+#[cfg(windows)]
 fn list_meters(enumerator: &IMMDeviceEnumerator, flow: Flow,
                meters: &mut Vec<(String, String, IAudioMeterInformation)>) -> windows::core::Result<()> {
     let collection = unsafe { enumerator.EnumAudioEndpoints(if flow == Flow::Render { eRender } else { eCapture }, DEVICE_STATE_ACTIVE)? };
@@ -253,6 +279,7 @@ fn list_meters(enumerator: &IMMDeviceEnumerator, flow: Flow,
 }
 
 /// The peak of every listed endpoint; false when a meter failed (its endpoint is gone: list again)
+#[cfg(windows)]
 fn collect_peaks(meters: &mut Vec<(String, String, IAudioMeterInformation)>, peaks: &mut Vec<(String, f64)>) -> bool {
     peaks.clear();
     let before = meters.len();
@@ -267,6 +294,7 @@ fn collect_peaks(meters: &mut Vec<(String, String, IAudioMeterInformation)>, pea
 }
 
 impl ActiveEndpointTracker {
+    #[cfg(windows)]
     pub fn start(flow: Flow, on_change: impl Fn(Option<String>) + Send + 'static) -> Self {
         let state = Arc::new((Mutex::new(TrackerState { stop: false, paused: false, current: None }), Condvar::new()));
         let s = state.clone();
