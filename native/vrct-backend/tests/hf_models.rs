@@ -63,6 +63,13 @@ fn made_up(repo: &str) -> Option<(Value, Value)> {
         "example_asr-onnx" => Some((json!({"sha": SHA, "gated": false, "tags": ["onnx"]}), onnx)),
         "example_asr-GGUF" => Some((json!({"sha": SHA, "gated": false, "pipeline_tag": "automatic-speech-recognition", "cardData": {"language": "ja"}}),
                                     json!([lfs("asr-Q8_0.gguf", 600_000_000)]))),
+        // transcribe.cpp's SenseVoice (ghostwriter-app's) and CrispASR's, which transcribe.cpp does not read
+        "example_SenseVoiceSmall-gguf" => Some((json!({"sha": SHA, "gated": false, "tags": ["transcribe.cpp", "gguf", "sensevoice"],
+                                                       "cardData": {"library_name": "transcribe.cpp", "language": ["ja", "en"]}}),
+                                                json!([small("README.md", 10), lfs("SenseVoiceSmall-Q4_K_M.gguf", 146_000_000), lfs("SenseVoiceSmall-Q8_0.gguf", 253_000_000)]))),
+        "example_sensevoice-small-GGUF" => Some((json!({"sha": SHA, "gated": false, "pipeline_tag": "automatic-speech-recognition",
+                                                        "tags": ["ggml", "gguf", "sensevoice"], "cardData": {"library_name": "ggml"}}),
+                                                 json!([lfs("sensevoice-small-q4_k.gguf", 129_000_000)]))),
         _ => None,
     }
 }
@@ -176,6 +183,9 @@ fn an_onnx_repo_is_a_transducer_or_sensevoice_when_it_says_so() {
     let sensevoice = inspect(&http, HF, "example/SenseVoiceSmall-onnx").unwrap();
     assert_eq!(kinds(&sensevoice), ["sensevoice"]);
     assert_eq!(option_files(&sensevoice, 0, 1), ["model.int8.onnx", "tokens.txt"]);
+    let gguf = inspect(&http, HF, "example/SenseVoiceSmall-gguf").unwrap();
+    assert_eq!((kinds(&gguf), option_files(&gguf, 0, 0)), (vec!["sensevoice"], vec!["SenseVoiceSmall-Q4_K_M.gguf"]));
+    assert_eq!(kinds(&inspect(&http, HF, "example/sensevoice-small-GGUF").unwrap()), ["speech", "llm"]);
     let unknown = inspect(&http, HF, "example/asr-onnx").unwrap_err();
     assert_eq!(unknown.reason, "unsupported");
     assert!(unknown.detail.contains("transducer") && unknown.detail.contains("SenseVoice"), "{}", unknown.detail);

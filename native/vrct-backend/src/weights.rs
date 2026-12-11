@@ -37,7 +37,7 @@ pub enum Family {
     Transducer,
     /// llama.cpp's GGUF models (translation)
     Llm,
-    /// SenseVoice in ONNX (one .onnx and tokens.txt)
+    /// SenseVoice in ONNX (one .onnx and tokens.txt), or as one transcribe.cpp .gguf
     SenseVoice,
 }
 
@@ -262,8 +262,8 @@ fn parse_model(m: &Value) -> Result<CatalogModel> {
                 name.ends_with(".onnx") && name.contains(kind)
             }).count();
             let tokens = weights.files.iter().filter(|f| f.path == "tokens.txt" || f.path.ends_with("/tokens.txt")).count();
-            if family == Family::SenseVoice && (named(".onnx"), tokens) != (1, 1) {
-                bail!("{id}: a sensevoice model has one .onnx and one tokens.txt");
+            if family == Family::SenseVoice && (named(".onnx"), tokens) != (1, 1) && (named(".gguf"), weights.files.len()) != (1, 1) {
+                bail!("{id}: a sensevoice model has one .onnx and one tokens.txt, or one .gguf alone");
             }
             if family == Family::Transducer && (part("encoder"), part("decoder"), part("joiner"), tokens, named(".onnx")) != (1, 1, 1, 1, 3) {
                 bail!("{id}: a transducer has one encoder, decoder and joiner .onnx and one tokens.txt");
@@ -909,6 +909,8 @@ mod tests {
         assert!(entry("sensevoice", &["model.int8.onnx", "tokens.txt", "am.mvn"], "").is_ok());
         assert!(entry("sensevoice", &["model.int8.onnx", "model.onnx", "tokens.txt"], "").is_err(), "two .onnx");
         assert!(entry("sensevoice", &["model.int8.onnx"], "").is_err(), "no tokens.txt");
+        assert!(entry("sensevoice", &["SenseVoiceSmall-Q4_K_M.gguf"], "").is_ok());
+        assert!(entry("sensevoice", &["a-Q4_K_M.gguf", "a-Q8_0.gguf"], "").is_err(), "two .gguf");
         assert!(entry("llm", &["m.gguf"], "").unwrap()[0].dir(Path::new("r")).ends_with("weights/llm/x"));
         assert!(entry("sensevoice", &["m.onnx", "tokens.txt"], "").map(|m| (m[0].family.kind(), m[0].family.setting())).unwrap() == ("sensevoice", "whisper"));
         assert_eq!(entry("llm", &["m.gguf"], "").unwrap()[0].family.setting(), "ctranslate2");

@@ -150,3 +150,24 @@ fn sensevoice_matches_sherpa_onnx() {
         }
     }
 }
+
+/// SenseVoiceSmall as transcribe.cpp's GGUF (huggingface.co/ghostwriter-app/SenseVoiceSmall-gguf) on
+/// transcribe.cpp 0.6.0 (TRANSCRIBE_LIB_PATH: its libtranscribe.so; skipped without it): the
+/// languages, the 30 s limit, and the language and a word it hears on an English and a Japanese clip
+#[test]
+fn sensevoice_gguf_runs_on_transcribe_cpp() {
+    let file = "SenseVoiceSmall-Q4_K_M.gguf";
+    let Some(dir) = model_dir("sensevoice/sensevoice-small-gguf", file) else { return };
+    if std::env::var_os("TRANSCRIBE_LIB_PATH").is_none() {
+        return eprintln!("SKIPPED {file}: no TRANSCRIBE_LIB_PATH");
+    }
+    let mut model = Model::load("sensevoice", &dir, file, 4).unwrap();
+    let mut languages = model.languages();
+    languages.sort();
+    assert_eq!((model.samples(), languages), (Some(1..=30 * 16000), vec!["en", "ja", "ko", "yue", "zh"]));
+    let en = model.transcribe(&read_wav("en00"), None, true).unwrap();
+    assert_eq!(en.language.as_deref(), Some("en"), "{en:?}");
+    assert!(en.text.to_lowercase().contains("hello"), "{en:?}");
+    let ja = model.transcribe(&read_wav("ja00"), Some("ja"), true).unwrap();
+    assert!(ja.text.chars().any(|c| ('\u{3040}'..='\u{30ff}').contains(&c) || ('\u{4e00}'..='\u{9fff}').contains(&c)), "{ja:?}");
+}

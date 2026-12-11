@@ -2,10 +2,12 @@
 //! library vrct-ocr's init_ort opens), two model families, each as its own reference runs it:
 //! - `transducer`: RNN-T (Kanaria v1.0's layout and its examples/v1_0/python/recognize.py),
 //!   transducer.rs;
-//! - `sensevoice`: SenseVoiceSmall as sherpa-onnx 2.0.4 exports and runs it, sensevoice.rs.
+//! - `sensevoice`: SenseVoiceSmall as sherpa-onnx 2.0.4 exports and runs it, sensevoice.rs; or as a
+//!   transcribe.cpp GGUF, gguf.rs.
 //!
 //! Audio: mono 16 kHz float samples in -1..1 (int16 / 32768).
 pub mod fbank;
+pub mod gguf;
 pub mod sensevoice;
 pub mod transducer;
 
@@ -29,6 +31,7 @@ pub struct Transcript {
 pub enum Model {
     Transducer(transducer::Transducer),
     SenseVoice(sensevoice::SenseVoice),
+    Gguf(gguf::Gguf),
 }
 
 impl Model {
@@ -38,6 +41,7 @@ impl Model {
     pub fn load(family: &str, dir: &Path, file: &str, threads: usize) -> Result<Self> {
         Ok(match family {
             "transducer" => Model::Transducer(transducer::Transducer::new(dir, file, threads)?),
+            "sensevoice" if file.ends_with(".gguf") => Model::Gguf(gguf::Gguf::new(dir, file, threads)?),
             "sensevoice" => Model::SenseVoice(sensevoice::SenseVoice::new(dir, file, threads)?),
             _ => bail!("unknown model family {family}"),
         })
@@ -49,6 +53,7 @@ impl Model {
         match self {
             Model::Transducer(m) => Some(m.samples()),
             Model::SenseVoice(_) => None,
+            Model::Gguf(m) => m.max_samples().map(|max| 1..=max),
         }
     }
 
@@ -58,6 +63,7 @@ impl Model {
         match self {
             Model::Transducer(_) => vec![],
             Model::SenseVoice(m) => m.languages(),
+            Model::Gguf(m) => m.languages(),
         }
     }
 
@@ -68,6 +74,7 @@ impl Model {
         match self {
             Model::Transducer(m) => m.transcribe(audio),
             Model::SenseVoice(m) => m.transcribe(audio, language.unwrap_or("auto"), use_itn),
+            Model::Gguf(m) => m.transcribe(audio, language, use_itn),
         }
     }
 }

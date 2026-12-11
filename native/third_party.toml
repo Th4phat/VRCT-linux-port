@@ -247,6 +247,35 @@ name = "nlohmann-json-LICENSE"
 url = "https://raw.githubusercontent.com/ggml-org/llama.cpp/88405c1afe4557e6e90e078650d94d61a3a568aa/licenses/LICENSE-jsonhpp"
 sha256 = "c0d068392ea65358b798b8c165103560f06e9e3b38c4ab4e2d8810a7b931af86"
 
+[transcribe-cpp-native]
+# transcribe.cpp (MIT) for SenseVoice as a GGUF (vrct-onnx-asr's gguf.rs), staged in _internal/transcribe/:
+# the PyPI wheel's libtranscribe.so, the ggml libraries it links (RUNPATH $ORIGIN) and the CPU backends
+# it loads from its folder (transcribe_init_backends). Its Vulkan backend (43 MB) is left out: CPU only.
+# The notices are the wheel's other license files (ggml, miniz, Silero VAD) at the same tag.
+version = "0.6.0"
+linux_only = true
+wheel = "transcribe_cpp_native-0.6.0-py3-none-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl"
+sha256 = "3e3bad2ba39de3ba6ebd3e9bee2a7a8bc50cf90e016394ba5be4d9703af90fbb"
+files = ["transcribe_cpp_native/_native/libtranscribe.so", "transcribe_cpp_native/_native/libggml.so",
+         "transcribe_cpp_native/_native/libggml-base.so", "transcribe_cpp_native/_native/libggml-cpu-*"]
+license_url = "https://raw.githubusercontent.com/handy-computer/transcribe.cpp/v0.6.0/LICENSE"
+license_sha256 = "86a53633b56f6b029d3cb42158bcc7aac0cdff898aceb13e83b93e368bbc4ac6"
+
+[[transcribe-cpp-native.notices]]
+name = "ggml-LICENSE"
+url = "https://raw.githubusercontent.com/handy-computer/transcribe.cpp/v0.6.0/ggml/LICENSE"
+sha256 = "94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d"
+
+[[transcribe-cpp-native.notices]]
+name = "miniz-LICENSE"
+url = "https://raw.githubusercontent.com/handy-computer/transcribe.cpp/v0.6.0/src/third_party/miniz/LICENSE"
+sha256 = "6f20fa7672b00e2e975c291df737cf227addf3ad32e36fef3fe0f416e4664d3d"
+
+[[transcribe-cpp-native.notices]]
+name = "silero-vad-LICENSE"
+url = "https://raw.githubusercontent.com/handy-computer/transcribe.cpp/v0.6.0/src/third_party/silero_vad/LICENSE"
+sha256 = "2e63e9a38b6e8fc0c7bc37ce174caca1862870856c6daf5697cfb785e925520b"
+
 [rapidocr]
 # RapidOCR 3.9.2 が同梱しているモデル (PP-OCRv6 small と向きの判定)
 version = "3.9.2"

@@ -15,7 +15,7 @@ only PyTorch or safetensors weights is refused.
 | `nllb`       | NLLB translation model in CTranslate2 format            | `ctranslate2` | yes          |
 | `speech`     | A GGUF model that speech.cpp runs                        | `speech`      | yes          |
 | `transducer` | An ONNX RNN-T transducer (encoder, decoder, joiner)      | `transducer`  | yes          |
-| `sensevoice` | SenseVoice in ONNX format                                | `sensevoice`  | yes          |
+| `sensevoice` | SenseVoice in ONNX format, or as a transcribe.cpp GGUF   | `sensevoice`  | yes          |
 | `llm`        | A GGUF translation model for llama.cpp's server          | `llm`         | yes (PLaMo 3 Translate format, Linux) |
 
 `transducer` and `sensevoice` models are offered in the same selector as the Whisper models
@@ -66,6 +66,9 @@ How VRCT tells the kind:
   `tokens.txt`; SenseVoice when one `.onnx` sits with `tokens.txt` and the repository says it is
   SenseVoice (in its name, tags or base model, spelled `SenseVoice`, `sense-voice` or
   `sense_voice`). Other ONNX layouts are refused.
+- `.gguf` files in a repository that says it is SenseVoice and is made for transcribe.cpp (its tags
+  or library name, as `ghostwriter-app/SenseVoiceSmall-gguf`): SenseVoice, one file each, run by the
+  bundled transcribe.cpp on the CPU (Linux). Other `.gguf` files are speech.cpp or llm models.
 
 To remove a model you added, press "Remove from VRCT" on its row. VRCT deletes its files (as
 "Delete" does) and its entry. A model that is selected or downloading cannot be removed.

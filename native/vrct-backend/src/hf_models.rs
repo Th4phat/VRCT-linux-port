@@ -168,6 +168,13 @@ fn kinds<'a>(hub: &Hub, hf: &str, repo: &str, commit: &str, tree: &'a [TreeEntry
         .any(|v| says_sensevoice(&v.to_string()));
     let listed: Vec<&TreeEntry> = tree.iter().filter(|e| hf_repo::listed(&e.path)).collect();
     let ggufs: Vec<&TreeEntry> = listed.iter().copied().filter(|e| extension(&e.path) == "gguf").collect();
+    // SenseVoice as transcribe.cpp's GGUF (ghostwriter-app's), one file each, run in-process; other
+    // SenseVoice GGUFs (CrispASR's) are not in its format
+    let transcribe_cpp = [info["tags"].clone(), info["library_name"].clone(), info["cardData"]["library_name"].clone()].iter()
+        .any(|v| v.to_string().contains("transcribe.cpp"));
+    if !ggufs.is_empty() && sensevoice && transcribe_cpp {
+        return Ok(vec![Kind { kind: "sensevoice", options: ggufs.iter().map(|g| (g.path.clone(), vec![*g])).collect() }]);
+    }
     if !ggufs.is_empty() {
         let template = listed.iter().copied().find(|e| e.path == "chat_template.jinja");
         let speech = Kind { kind: "speech", options: ggufs.iter().map(|g| (g.path.clone(), vec![*g])).collect() };

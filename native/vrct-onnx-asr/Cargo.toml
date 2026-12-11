@@ -4,10 +4,12 @@ version = "0.1.0"
 edition = "2021"
 rust-version = "1.88"
 publish = false
-description = "Speech recognition with ONNX models on onnxruntime: RNN-T transducers (Kanaria) and SenseVoice, each as its reference runs it"
+description = "Speech recognition with ONNX models on onnxruntime: RNN-T transducers (Kanaria) and SenseVoice, each as its reference runs it; SenseVoice GGUFs on transcribe.cpp"
 
 [dependencies]
 anyhow = "1"
+# transcribe.cpp's library (gguf.rs), opened at run time as vrct-whisper opens CTranslate2's
+libloading = "0.8"
 # the same pinned rc and dynamically loaded onnxruntime as vrct-ocr, whose init_ort loads it
 ort = { version = "=2.0.0-rc.13", default-features = false, features = ["std", "load-dynamic"] }
 rustfft = "6"

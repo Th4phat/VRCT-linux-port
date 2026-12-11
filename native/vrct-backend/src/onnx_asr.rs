@@ -75,8 +75,10 @@ impl OnnxAsr {
     /// The catalog's model `m` from its folder `dir`: the .onnx the entry lists (the transducer's
     /// encoder: the float or the quantized one, as it was added) with the files beside it
     pub fn load(m: &CatalogModel, dir: &Path, threads: usize) -> Result<Self> {
+        // SenseVoice may be a transcribe.cpp .gguf instead (vrct_onnx_asr::gguf)
         let onnx = m.weights.files.iter().map(|f| f.path.as_str())
-            .find(|p| p.ends_with(".onnx") && (m.family == Family::SenseVoice || p.rsplit('/').next().is_some_and(|n| n.contains("encoder"))))
+            .find(|p| if m.family == Family::SenseVoice { p.ends_with(".onnx") || p.ends_with(".gguf") }
+                      else { p.ends_with(".onnx") && p.rsplit('/').next().is_some_and(|n| n.contains("encoder")) })
             .with_context(|| format!("{}: no .onnx in its catalog entry", m.id))?;
         let (folder, file) = onnx.rsplit_once('/').unwrap_or(("", onnx));
         let dir = folder.split('/').filter(|p| !p.is_empty()).fold(dir.to_path_buf(), |d, p| d.join(p));

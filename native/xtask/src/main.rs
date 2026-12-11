@@ -459,6 +459,15 @@ fn stage_sidecar(out: &Path, release: bool, cuda: bool, amd: bool, exe_name: &st
                 fs::copy(&path, llama.join(path.file_name().unwrap()))?;
             }
         }
+        // transcribe.cpp (SenseVoice GGUFs, opened in-process): its library, ggml and the CPU backends
+        let transcribe = internal.join("transcribe");
+        fs::create_dir_all(&transcribe)?;
+        for entry in fs::read_dir(third_party.join("transcribe-cpp-native")).context("transcribe-cpp-native: run fetch-native")? {
+            let path = entry?.path();
+            if path.is_file() {
+                fs::copy(&path, transcribe.join(path.file_name().unwrap()))?;
+            }
+        }
     }
     if amd {
         let rocm = internal.join("ct2-rocm");
@@ -700,6 +709,8 @@ mod tests {
         let llama = &linux["llama-cpp"];
         assert!(llama.linux_only && llama.url.as_deref().is_some_and(|u| u.ends_with("-bin-ubuntu-vulkan-x64.tar.gz")));
         assert!(llama.files.iter().any(|f| f.ends_with("/llama-server")) && llama.notices.len() == 2);
+        let transcribe = &linux["transcribe-cpp-native"];
+        assert!(transcribe.linux_only && transcribe.wheel.contains("manylinux") && transcribe.files.iter().any(|f| f.ends_with("/libtranscribe.so")));
     }
 
     /// A .tar.gz like llama.cpp's: a soname that is a symlink in the archive becomes a copy of its

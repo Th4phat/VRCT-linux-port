@@ -4159,6 +4159,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "hound",
+ "libloading 0.8.9",
  "ort",
  "rustfft",
  "serde_json",
