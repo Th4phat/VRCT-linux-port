@@ -179,13 +179,14 @@ sha256 = "7ce16d45e9ff0ccb70a3c8ba70346240ef246e6ad499cfab033fc2c1da4d19b4"
 files = ["sudachi-dictionary-20250825/system_full.dic"]
 licenses = ["sudachi-dictionary-20250825/LEGAL", "sudachi-dictionary-20250825/LICENSE-2.0.txt"]
 
-[faster-whisper]
-# Silero VAD v5 (faster-whisper が同梱しているもの)
-version = "1.1.1"
-wheel = "faster_whisper-1.1.1-py3-none-any.whl"
-sha256 = "5808dc334fb64fb4336921450abccfe5e313a859b31ba61def0ac7f639383d90"
-files = ["faster_whisper/assets/silero_encoder_v5.onnx", "faster_whisper/assets/silero_decoder_v5.onnx"]
-licenses = ["faster_whisper-1.1.1.dist-info/LICENSE"]
+[silero-vad]
+# Silero VAD v6.3 (MIT): the one-file ONNX model the silero-vad package's own wrapper loads (it rejects
+# noise far better than v5, which VRCT took from faster-whisper 1.1.1 before)
+version = "6.3"
+wheel = "silero_vad-6.3-py3-none-any.whl"
+sha256 = "4ac390372ab796e13051684f3f61bb87e2ee49ed947626285f4d55a19e6a3b90"
+files = ["silero_vad/data/silero_vad.onnx"]
+licenses = ["silero_vad-6.3.dist-info/licenses/LICENSE"]
 
 [speech-cpp]
 # speech.cpp (ローカルの音声認識エンジン、MIT)。Windows の Vulkan 版のうち speech.exe と speech.dll だけを _internal/speech/ に置き、

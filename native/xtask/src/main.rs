@@ -490,9 +490,8 @@ fn stage_sidecar(out: &Path, release: bool, cuda: bool, amd: bool, exe_name: &st
     fs::copy(third_party.join("sudachidict-full/system_full.dic"), internal.join("sudachi/system.dic"))
         .context("sudachidict-full: run fetch-native")?;
     fs::create_dir_all(internal.join("silero"))?;
-    for name in ["silero_encoder_v5.onnx", "silero_decoder_v5.onnx"] {
-        fs::copy(third_party.join("faster-whisper").join(name), internal.join("silero").join(name))?;
-    }
+    fs::copy(third_party.join("silero-vad/silero_vad.onnx"), internal.join("silero/silero_vad.onnx"))
+        .context("silero-vad: run fetch-native")?;
     // the VR keyboard: OpenCC's data (Traditional / Simplified Chinese) beside rime.dll; the
     // dictionaries are downloaded when the VR UI is first on
     if cfg!(windows) {
@@ -705,7 +704,7 @@ mod tests {
         assert!(speech.wheel.is_empty() && speech.url.as_deref().is_some_and(|u| u.ends_with("linux-x64-vulkan.zip")));
         assert_eq!((speech.files.as_slice(), speech.notices.len()), (&["speech".to_string()][..], 3));
         assert!(linux["numpy"].wheel.contains("manylinux") && linux["onnxruntime"].wheel.contains("manylinux"));
-        assert!(linux["sudachidict-full"].url.is_some() && linux["faster-whisper"].wheel.ends_with("-none-any.whl"));
+        assert!(linux["sudachidict-full"].url.is_some() && linux["silero-vad"].wheel.ends_with("-none-any.whl"));
         let llama = &linux["llama-cpp"];
         assert!(llama.linux_only && llama.url.as_deref().is_some_and(|u| u.ends_with("-bin-ubuntu-vulkan-x64.tar.gz")));
         assert!(llama.files.iter().any(|f| f.ends_with("/llama-server")) && llama.notices.len() == 2);

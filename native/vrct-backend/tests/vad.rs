@@ -1,5 +1,5 @@
-//! Compare Silero frame probabilities through the last chunk before Python first ended a segment.
-//! The model is faster-whisper's: VRCT_SILERO_ASSETS, or the repository's .venv.
+//! Silero VAD v6's frame probabilities against its own Python wrapper (testdata/audio/silero-v6.json).
+//! The model: VRCT_SILERO_ASSETS, or native/third_party/silero-vad (fetch-native).
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use vrct_audio::audioop::{self, Pcm16MonoNormalizer};
@@ -25,35 +25,23 @@ fn wav_data(path: &Path) -> Vec<u8> {
 }
 
 #[test]
-fn silero_probabilities_match_python_before_the_first_segment_end() {
-    let assets = std::env::var_os("VRCT_SILERO_ASSETS").map(PathBuf::from)
-        .unwrap_or_else(|| native().join("../.venv/Lib/site-packages/faster_whisper/assets"));
-    if !["silero_encoder_v5.onnx", "silero_decoder_v5.onnx"].iter().all(|name| assets.join(name).is_file()) {
-        eprintln!("SKIPPED: no Silero model in {}", assets.display());
+fn silero_v6_matches_its_python_wrapper() {
+    let assets = std::env::var_os("VRCT_SILERO_ASSETS").map(PathBuf::from).unwrap_or_else(|| native().join("third_party/silero-vad"));
+    if !assets.join("silero_vad.onnx").is_file() {
+        eprintln!("SKIPPED: no silero_vad.onnx in {} (run fetch-native)", assets.display());
         return;
     }
-    let data: Value = serde_json::from_slice(&std::fs::read(native().join("testdata/audio/vad.json")).unwrap()).unwrap();
-    let step = data["chunk_frames"].as_u64().unwrap() as usize * 4;
-    for run in data["runs"].as_array().unwrap() {
-        let label = format!("{} max {}", run["stream"], run["max_speech_frames"]);
-        let mono: Vec<u8> = run["clips"].as_array().unwrap().iter()
-            .flat_map(|c| wav_data(&native().join(format!("testdata/whisper/audio/{}.wav", c.as_str().unwrap()))))
-            .collect();
-        let up = audioop::ratecv(&mono, 2, 1, 16000, 48000, None, 1, 0).unwrap().0;
-        let stereo: Vec<u8> = up.as_chunks::<2>().0.iter().flat_map(|s| [s[0], s[1], s[0], s[1]]).collect();
-        // The old Python segmenter could reset Silero in the first ending chunk. Exclude that
-        // entire chunk so both models have seen precisely the same uninterrupted stream.
-        let first_end_chunk = run["segments"][0]["chunk"].as_u64().unwrap() as usize;
-        let mut normalizer = Pcm16MonoNormalizer::new(48000, 2, 2);
-        let prefix = normalizer.process(&stereo[..first_end_chunk * step]).unwrap();
-        let mut silero = SileroVad::new(&assets).unwrap();
-        let (frames, _) = prefix.as_chunks::<{ 2 * FRAME_SAMPLES }>();
-        assert!(!frames.is_empty(), "{label}: empty probability prefix");
-        for (i, frame) in frames.iter().enumerate() {
-            let samples: Vec<f32> = frame.as_chunks::<2>().0.iter()
-                .map(|&s| f32::from(i16::from_le_bytes(s)) / 32768.0).collect();
-            let got = silero.probability(&samples).unwrap();
-            assert_eq!(f64::from(got), run["probs"][i].as_f64().unwrap(), "{label}: frame {i}");
-        }
+    // silero-vad 6.3's OnnxWrapper on onnxruntime 1.30.0 over these clips in one stream (no reset)
+    let data: Value = serde_json::from_slice(&std::fs::read(native().join("testdata/audio/silero-v6.json")).unwrap()).unwrap();
+    let pcm: Vec<u8> = data["clips"].as_array().unwrap().iter()
+        .flat_map(|c| wav_data(&native().join(format!("testdata/whisper/audio/{}.wav", c.as_str().unwrap()))))
+        .collect();
+    let samples: Vec<f32> = pcm.as_chunks::<2>().0.iter().map(|&s| f32::from(i16::from_le_bytes(s)) / 32768.0).collect();
+    let mut silero = SileroVad::new(&assets).unwrap();
+    let want = data["probs"].as_array().unwrap();
+    assert_eq!(samples.len() / FRAME_SAMPLES, want.len());
+    for (i, frame) in samples.as_chunks::<FRAME_SAMPLES>().0.iter().enumerate() {
+        let got = silero.probability(frame).unwrap();
+        assert_eq!(f64::from(got), want[i].as_f64().unwrap(), "frame {i}");
     }
 }

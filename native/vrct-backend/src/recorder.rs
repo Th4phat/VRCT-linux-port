@@ -44,7 +44,7 @@ pub struct Phrase {
 pub enum Segmenting {
     /// listen_energy_and_audio_in_background with the Recognizer's settings
     Energy { threshold: f64, dynamic: bool },
-    /// listen_with_segmenter_in_background with Silero VAD (the folder with its two models)
+    /// listen_with_segmenter_in_background with Silero VAD (the folder with silero_vad.onnx)
     Vad { silero: std::path::PathBuf },
 }
 
