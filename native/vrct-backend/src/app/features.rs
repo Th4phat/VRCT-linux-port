@@ -426,6 +426,27 @@ pub fn set_mic_word_filter(app: &App, data: Data) -> Result<Reply> {
     current(app, "MIC_WORD_FILTER")
 }
 
+/// The settings LOCAL_PLAMO_FORM and LOCAL_PLAMO_GLOSSARY to the translator, which asks PLaMo with them
+pub fn apply_plamo_style(app: &App) {
+    let glossary: Vec<String> = app.config.get("LOCAL_PLAMO_GLOSSARY").as_array().into_iter().flatten()
+        .filter_map(|v| v.as_str().map(String::from)).collect();
+    app.model.translator.write().unwrap().plamo_style = crate::translate::llama::Style::new(&app.config.get_str("LOCAL_PLAMO_FORM"), &glossary);
+}
+
+/// The Japanese the local PLaMo model writes: "default", "plain" (casual) or "polite"
+pub fn set_local_plamo_form(app: &App, data: Data) -> Result<Reply> {
+    let reply = super::basic::validated(app, "LOCAL_PLAMO_FORM", data_or_null(data))?;
+    apply_plamo_style(app);
+    Ok(reply)
+}
+
+/// The glossary the local PLaMo model translates with: lines "term => translation"
+pub fn set_local_plamo_glossary(app: &App, data: Data) -> Result<Reply> {
+    app.config.set("LOCAL_PLAMO_GLOSSARY", json!(unique(&data_or_null(data))?))?;
+    apply_plamo_style(app);
+    current(app, "LOCAL_PLAMO_GLOSSARY")
+}
+
 pub fn set_transcription_hint_words(app: &App, data: Data) -> Result<Reply> {
     app.config.set("TRANSCRIPTION_HINT_WORDS", json!(unique(&data_or_null(data))?))?;
     current(app, "TRANSCRIPTION_HINT_WORDS")

@@ -15,7 +15,10 @@ import {
     EntryWithSaveButtonContainer,
     DropdownMenuContainer,
     ConnectionCheckButtonContainer,
+    RadioButtonContainer,
 } from "../_templates/Templates";
+import { SettingCard } from "../_components/SettingCard";
+import { WordListEditor } from "../_components/word_filter/WordFilter";
 
 import {
     RadioButton,
@@ -60,7 +63,32 @@ const AITranslation_Container = () => {
             <CTranslate2WeightType_Box />
             {/* CTranslate2's own: an llm model runs on the CPU */}
             {!llm && <TranslationComputeDevice_Box />}
+            {llm && <LocalPlamoStyle_Box />}
         </div>
+    );
+};
+
+// How the local PLaMo model writes: the form of its Japanese, and a glossary (a first person, names)
+const LocalPlamoStyle_Box = () => {
+    const { t } = useI18n();
+    const { currentLocalPlamoForm, setLocalPlamoForm, currentLocalPlamoGlossary, updateLocalPlamoGlossary, setLocalPlamoGlossary } = useTranslation();
+    const tr = key => t(`config_page.translation.local_plamo.${key}`);
+    return (
+        <>
+            <RadioButtonContainer
+                setting_id="local_plamo_form"
+                label={tr("form_label")}
+                desc={tr("form_desc")}
+                name="local_plamo_form"
+                selectFunction={setLocalPlamoForm}
+                options={["default", "plain", "polite"].map(id => ({ id, label: tr(`form_${id}`) }))}
+                checked_variable={currentLocalPlamoForm}
+            />
+            <SettingCard id="local_plamo_glossary" label={tr("glossary_label")} desc={tr("glossary_desc")}>
+                <WordListEditor current={currentLocalPlamoGlossary} updateList={updateLocalPlamoGlossary}
+                    setList={setLocalPlamoGlossary} label={tr("glossary_label")} placeholder={tr("glossary_placeholder")} />
+            </SettingCard>
+        </>
     );
 };
 

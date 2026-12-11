@@ -35,6 +35,8 @@ pub struct Translator {
     pub ctranslate2: Option<ctranslate2::Ct2Translator>,
     /// An llm model selected instead (CTRANSLATE2_WEIGHT_TYPE), on llama.cpp's server
     pub llama: Option<llama::Llama>,
+    /// How the llm model is asked to write (the settings LOCAL_PLAMO_FORM, LOCAL_PLAMO_GLOSSARY)
+    pub plamo_style: llama::Style,
     /// In the tests: answers every pair the engine knows (engine, target language, message)
     #[cfg(test)]
     pub fake: Option<fn(&str, &str, &str) -> Translation>,
@@ -54,6 +56,7 @@ impl Translator {
             ollama_connected: false,
             ctranslate2: None,
             llama: None,
+            plamo_style: llama::Style::default(),
             #[cfg(test)]
             fake: None,
         })
@@ -199,7 +202,7 @@ impl Translator {
             "Google" | "Bing" | "Papago" => vrct_translator_engines::translate_text(Some(message), &translator.to_lowercase(),
                 Some(&source), Some(&target), Some(WEB_TRANSLATOR_TIMEOUT_SECONDS)).map_err(anyhow::Error::msg),
             "CTranslate2" => match (&self.llama, &self.ctranslate2) {
-                (Some(l), _) => l.translate(message, &source, &target),
+                (Some(l), _) => l.translate(message, &source, &target, &self.plamo_style),
                 (None, Some(t)) => t.translate(message, &source, &target),
                 (None, None) => return Translation::Failed("no CTranslate2 model".into()),
             },

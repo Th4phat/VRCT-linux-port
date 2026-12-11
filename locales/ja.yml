@@ -222,6 +222,15 @@ config_page:
             desc: "翻訳エンジン「CTranslate2 / LLM」で使う翻訳モデルを選択できます。\n「モデル」タブで追加した LLM（GGUF）モデルもここに並びます。VRCT で動くのは PLaMo 3 Translate 形式のモデルだけで、llama.cpp により CPU で動作します（Linux のみ）。"
             small: "通常モデル （{{capacity}}）"
             large: "高精度モデル （{{capacity}}）"
+        local_plamo:
+            form_label: "日本語の文体（ローカル PLaMo モデル）"
+            form_desc: "ローカルの PLaMo モデルが書く日本語の文体です。「常体」は友達どうしのくだけた話し方、「敬体」は です・ます です。ほかの言語には影響しません。"
+            form_default: "モデルに任せる"
+            form_plain: "常体（くだけた話し方）"
+            form_polite: "敬体（です・ます）"
+            glossary_label: "用語集（ローカル PLaMo モデル）"
+            glossary_desc: "語の訳し方を決めます。1 件ずつ「語 => 訳」の形で登録します。英語の一人称を男性の言い方にするには I => 俺、me => 俺、my => 俺の を登録します（やわらかくするなら 僕）。名前やゲームの用語も同じように登録できます。"
+            glossary_placeholder: "語 => 訳（カンマで区切って複数追加）"
         translation_compute_device:
             label: "AI翻訳の処理デバイス"
 

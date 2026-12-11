@@ -2327,6 +2327,31 @@
    "default": "vrct"
   },
   {
+   "name": "LOCAL_PLAMO_FORM",
+   "kind": "managed",
+   "type": [
+    "str"
+   ],
+   "allowed": [
+    "default",
+    "plain",
+    "polite"
+   ],
+   "readonly": false,
+   "serialize": true,
+   "immediate_save": false,
+   "mutable_tracking": false,
+   "default": "default"
+  },
+  {
+   "name": "LOCAL_PLAMO_GLOSSARY",
+   "kind": "validated",
+   "validator": "_mic_word_filter_validator",
+   "serialize": true,
+   "immediate_save": false,
+   "default": []
+  },
+  {
    "name": "KEYBOARD_OPACITY",
    "kind": "managed",
    "type": [
@@ -2607,6 +2632,8 @@
   "KEYBOARD_KEY_SOUND_VOLUME",
   "KEYBOARD_TYPING_INDICATOR",
   "KEYBOARD_SEND_TO",
+  "LOCAL_PLAMO_FORM",
+  "LOCAL_PLAMO_GLOSSARY",
   "KEYBOARD_OPACITY",
   "KEYBOARD_LOCKED",
   "KEYBOARD_WIDTH",

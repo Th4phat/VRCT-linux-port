@@ -436,7 +436,7 @@ fn validate(name: &str, v: &Value, c: &View) -> Option<Value> {
         "SPEECH_LANGUAGE_MODELS" => v.as_object()?.iter().all(|(language, model)| {
             model.as_str().and_then(crate::weights::speech_model).is_some_and(|m| m.speech_languages.contains(language))
         }).then(|| v.clone()),
-        "MIC_WORD_FILTER" | "TRANSCRIPTION_HINT_WORDS" => {
+        "MIC_WORD_FILTER" | "TRANSCRIPTION_HINT_WORDS" | "LOCAL_PLAMO_GLOSSARY" => {
             let mut seen = Vec::<&str>::new();
             for s in v.as_array()?.iter().filter_map(Value::as_str) {
                 if !seen.contains(&s) {

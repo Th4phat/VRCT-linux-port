@@ -222,6 +222,15 @@ config_page:
             desc: "You can choose the translation model of the \"CTranslate2 / LLM\" translation engine.\nLLM models (GGUF) added in the Models tab are listed too. VRCT runs only those in the PLaMo 3 Translate format, on the CPU with llama.cpp (Linux only)."
             small: "Basic Model ({{capacity}})"
             large: "High Accuracy Model ({{capacity}})"
+        local_plamo:
+            form_label: "Japanese style (local PLaMo model)"
+            form_desc: "How the local PLaMo model writes Japanese. Plain is casual speech between friends; polite is です/ます. Other languages are not affected."
+            form_default: "Model's choice"
+            form_plain: "Plain (casual)"
+            form_polite: "Polite"
+            glossary_label: "Glossary (local PLaMo model)"
+            glossary_desc: "Fixed translations for words, one entry each: term => translation. For a male first person in Japanese add I => 俺, me => 俺 and my => 俺の (or 僕 for a softer tone). Names and game terms work the same way."
+            glossary_placeholder: "term => translation (commas separate entries)"
         translation_compute_device:
             label: "Processing device for AI translation"
 

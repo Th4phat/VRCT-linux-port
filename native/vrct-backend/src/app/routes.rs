@@ -15,6 +15,11 @@ pub fn all_routes() -> Vec<(&'static str, Route<App>)> {
     all.push(("/get/data/installed_edition", r(true, h::get_installed_edition)));
     all.push(("/get/data/transcription_hint_words", r(true, h::get_transcription_hint_words)));
     all.push(("/set/data/transcription_hint_words", r(true, h::set_transcription_hint_words)));
+    // how the local PLaMo model is asked to write
+    all.push(("/get/data/local_plamo_form", r(true, h::get_local_plamo_form)));
+    all.push(("/set/data/local_plamo_form", r(true, h::set_local_plamo_form)));
+    all.push(("/get/data/local_plamo_glossary", r(true, h::get_local_plamo_glossary)));
+    all.push(("/set/data/local_plamo_glossary", r(true, h::set_local_plamo_glossary)));
     all.push(("/get/data/keyboard_trigger_depth", r(true, h::get_keyboard_trigger_depth)));
     all.push(("/set/data/keyboard_trigger_depth", r(true, h::set_keyboard_trigger_depth)));
     all.push(("/get/data/keyboard_trigger_level", r(true, h::get_keyboard_trigger_level)));

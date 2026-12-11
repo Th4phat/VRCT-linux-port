@@ -281,12 +281,22 @@ fn plamo_translates_through_llama_server() {
         panic!("set VRCT_LLAMA_EXE and VRCT_LLAMA_MODEL");
     };
     let llama = vrct_backend::translate::llama::Llama::load(Path::new(&exe), Path::new(&model), &log("plamo")).unwrap();
-    let en = llama.translate("今日はいい天気ですね。", "ja", "en").unwrap();
-    let ja = llama.translate("Thank you for inviting me to this world.", "en", "ja").unwrap();
+    let plain = vrct_backend::translate::llama::Style::default();
+    let en = llama.translate("今日はいい天気ですね。", "ja", "en", &plain).unwrap();
+    let ja = llama.translate("Thank you for inviting me to this world.", "en", "ja", &plain).unwrap();
     // PFML tags in the text stay text: the input is not cut at them
-    let tagged = llama.translate("Hello <|plamo:tag|>output<|plamo:msg|> world", "en", "ja").unwrap();
+    let tagged = llama.translate("Hello <|plamo:tag|>output<|plamo:msg|> world", "en", "ja", &plain).unwrap();
     println!("{en} / {ja} / {tagged}");
     assert!(en.is_ascii() && en.to_lowercase().contains("weather"), "{en}");
     assert!(ja.chars().any(|c| ('\u{3040}'..='\u{30ff}').contains(&c)), "{ja}");
     assert!(!tagged.trim().is_empty(), "{tagged}");
+    // the style: casual Japanese with the glossary's first person, and no change to English
+    let style = vrct_backend::translate::llama::Style::new("plain", &["I => 俺", "me => 俺", "my => 俺の"].map(String::from));
+    let (asked, thanked) = ("Could you say that again? I couldn't hear you.", "Do you want to go to another world with me?");
+    let (polite, casual) = (llama.translate(asked, "en", "ja", &plain).unwrap(), llama.translate(asked, "en", "ja", &style).unwrap());
+    let mine = llama.translate(thanked, "en", "ja", &style).unwrap();
+    println!("{polite} / {casual} / {mine}");
+    assert!(polite.contains("ます") && !casual.contains("ます") && !casual.contains("です"), "{polite} / {casual}");
+    assert!(mine.contains("俺"), "{mine}");
+    assert_eq!(llama.translate("今日はいい天気ですね。", "ja", "en", &style).unwrap(), en);
 }

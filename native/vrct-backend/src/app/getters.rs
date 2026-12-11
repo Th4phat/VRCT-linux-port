@@ -57,6 +57,8 @@ getters! {
     get_mic_max_phrases => "MIC_MAX_PHRASES",
     get_mic_word_filter => "MIC_WORD_FILTER",
     get_transcription_hint_words => "TRANSCRIPTION_HINT_WORDS",
+    get_local_plamo_form => "LOCAL_PLAMO_FORM",
+    get_local_plamo_glossary => "LOCAL_PLAMO_GLOSSARY",
     get_mic_avg_logprob => "MIC_AVG_LOGPROB",
     get_mic_no_speech_prob => "MIC_NO_SPEECH_PROB",
     get_mic_vad_filter => "MIC_ENABLE_VAD",

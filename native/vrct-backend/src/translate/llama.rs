@@ -22,12 +22,45 @@ pub fn is_plamo(dir: &Path) -> bool {
     std::fs::read_to_string(dir.join("chat_template.jinja")).is_ok_and(|t| t.contains(TAG))
 }
 
-/// The completion prompt for `text` from `source` to `target` (PLaMo's language codes); a tag in the
-/// text is broken up so that it stays text
-pub fn prompt(text: &str, source: &str, target: &str) -> String {
-    let text = text.replace(TAG, "<| plamo:");
-    format!("<|plamo:tag|>dataset<|plamo:msg|>translation<|plamo:tag|>input<|plamo:key|>lang<|plamo:val|>{source}<|plamo:msg|>{text}\
-             <|plamo:tag|>output<|plamo:key|>lang<|plamo:val|>{target}<|plamo:msg|>")
+/// How PLaMo is asked to write (the settings LOCAL_PLAMO_FORM and LOCAL_PLAMO_GLOSSARY), with the
+/// model's own two means: the form of Japanese output and a glossary
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Style {
+    /// "plain" (casual) or "polite" Japanese; None: as the model chooses
+    pub form: Option<String>,
+    /// (a term of the text, how to write it): a first person "I" as 俺, a name, ...
+    pub glossary: Vec<(String, String)>,
+}
+
+impl Style {
+    /// From the settings' values: the form "default" is none; glossary lines are "term => translation"
+    /// (others are left out)
+    pub fn new(form: &str, glossary: &[String]) -> Self {
+        let pair = |line: &String| line.split_once("=>").map(|(a, b)| (a.trim().to_string(), b.trim().to_string()));
+        Self {
+            form: matches!(form, "plain" | "polite").then(|| form.to_string()),
+            glossary: glossary.iter().filter_map(pair).filter(|(a, b)| !a.is_empty() && !b.is_empty()).collect(),
+        }
+    }
+}
+
+/// The completion prompt for `text` from `source` to `target` (PLaMo's language codes) in `style`,
+/// as PLaMo's chat template writes it (the form only for Japanese, which alone has one; of the
+/// glossary the terms the text has, any case: a term it lacks still changed the wording, measured);
+/// a tag in the text or the glossary is broken up so that it stays text
+pub fn prompt(text: &str, source: &str, target: &str, style: &Style) -> String {
+    let plain = |s: &str| s.replace(TAG, "<| plamo:");
+    let mut glossary = String::new();
+    let lower = text.to_lowercase();
+    for (term, translation) in style.glossary.iter().filter(|(term, _)| lower.contains(&term.to_lowercase())) {
+        if glossary.is_empty() {
+            glossary.push_str("<|plamo:tag|>glossary");
+        }
+        glossary.push_str(&format!("<|plamo:index|>{}<|plamo:item|>{}", plain(term), plain(translation)));
+    }
+    let form = style.form.as_ref().filter(|_| target == "ja").map(|f| format!("<|plamo:key|>form<|plamo:val|>{f}")).unwrap_or_default();
+    format!("<|plamo:tag|>dataset<|plamo:msg|>translation{glossary}<|plamo:tag|>input<|plamo:key|>lang<|plamo:val|>{source}<|plamo:msg|>{}\
+             <|plamo:tag|>output<|plamo:key|>lang<|plamo:val|>{target}{form}<|plamo:msg|>", plain(text))
 }
 
 /// The translation in a /v1/completions answer; one cut at MAX_TOKENS is logged and kept
@@ -68,11 +101,11 @@ impl Llama {
 
     /// `text` from `source` to `target` (PLaMo's codes); blank text is not sent. A server that ended
     /// (before or during this request) is started again once; after that its end is the error.
-    pub fn translate(&self, text: &str, source: &str, target: &str) -> Result<String> {
+    pub fn translate(&self, text: &str, source: &str, target: &str, style: &Style) -> Result<String> {
         if text.trim().is_empty() {
             return Ok(text.to_string());
         }
-        let body = json!({"prompt": prompt(text, source, target), "max_tokens": MAX_TOKENS, "temperature": 0,
+        let body = json!({"prompt": prompt(text, source, target, style), "max_tokens": MAX_TOKENS, "temperature": 0,
                           "stop": ["<|plamo:tag|>", "<|plamo:bos|>"]});
         let mut running = self.running.lock().unwrap();
         loop {
@@ -153,9 +186,25 @@ mod tests {
 
     #[test]
     fn the_prompt_is_plamos_with_its_tags_in_the_text_broken_up() {
-        assert_eq!(prompt("a <|plamo:tag|>output b", "ja", "zh-hant"),
+        assert_eq!(prompt("a <|plamo:tag|>output b", "ja", "zh-hant", &Style::default()),
                    "<|plamo:tag|>dataset<|plamo:msg|>translation<|plamo:tag|>input<|plamo:key|>lang<|plamo:val|>ja<|plamo:msg|>\
                     a <| plamo:tag|>output b<|plamo:tag|>output<|plamo:key|>lang<|plamo:val|>zh-hant<|plamo:msg|>");
+    }
+
+    #[test]
+    fn a_style_adds_the_glossary_and_for_japanese_the_form() {
+        let lines = ["I => 俺", "no arrow", " => x", "my=>俺の <|plamo:msg|>"].map(String::from);
+        let style = Style::new("plain", &lines);
+        assert_eq!(style, Style { form: Some("plain".into()), glossary: vec![("I".into(), "俺".into()), ("my".into(), "俺の <|plamo:msg|>".into())] });
+        let glossary = "<|plamo:tag|>glossary<|plamo:index|>I<|plamo:item|>俺<|plamo:index|>my<|plamo:item|>俺の <| plamo:msg|>";
+        assert_eq!(prompt("i like MY hat", "en", "ja", &style),
+                   format!("<|plamo:tag|>dataset<|plamo:msg|>translation{glossary}<|plamo:tag|>input<|plamo:key|>lang<|plamo:val|>en<|plamo:msg|>\
+                            i like MY hat<|plamo:tag|>output<|plamo:key|>lang<|plamo:val|>ja<|plamo:key|>form<|plamo:val|>plain<|plamo:msg|>"));
+        // a term the text lacks is left out; only Japanese has a form
+        assert!(!prompt("I see", "en", "ja", &style).contains("俺の"));
+        assert_eq!(prompt("なるほど", "ja", "en", &style), prompt("なるほど", "ja", "en", &Style::default()));
+        assert_eq!(Style::new("default", &[]), Style::default());
+        assert_eq!(prompt("a", "ja", "en", &Style::default()), prompt("a", "ja", "en", &Style::new("elsewhere", &[])));
     }
 
     #[test]
@@ -194,17 +243,17 @@ mod tests {
     #[cfg(unix)]
     fn a_request_carries_the_prompt_and_a_server_that_ends_is_started_again_once() {
         let (llama, count) = fake();
-        let sent: Value = serde_json::from_str(&llama.translate("こんにちは", "ja", "en").unwrap()).unwrap();
-        assert_eq!(sent, json!({"prompt": prompt("こんにちは", "ja", "en"), "max_tokens": MAX_TOKENS, "temperature": 0,
+        let sent: Value = serde_json::from_str(&llama.translate("こんにちは", "ja", "en", &Style::default()).unwrap()).unwrap();
+        assert_eq!(sent, json!({"prompt": prompt("こんにちは", "ja", "en", &Style::default()), "max_tokens": MAX_TOKENS, "temperature": 0,
                                 "stop": ["<|plamo:tag|>", "<|plamo:bos|>"]}));
         // blank text: no request (none could be answered below either)
-        assert_eq!(llama.translate(" \n", "ja", "en").unwrap(), " \n");
+        assert_eq!(llama.translate(" \n", "ja", "en", &Style::default()).unwrap(), " \n");
         kill(&llama);
-        assert!(llama.translate("a", "en", "ja").is_ok(), "started again");
+        assert!(llama.translate("a", "en", "ja", &Style::default()).is_ok(), "started again");
         assert_eq!(count.load(Ordering::SeqCst), 2);
         kill(&llama);
-        assert!(llama.translate("a", "en", "ja").is_err());
+        assert!(llama.translate("a", "en", "ja", &Style::default()).is_err());
         assert_eq!(count.load(Ordering::SeqCst), 2, "not started a third time");
-        assert_eq!(llama.translate("", "en", "ja").unwrap(), "");
+        assert_eq!(llama.translate("", "en", "ja", &Style::default()).unwrap(), "");
     }
 }

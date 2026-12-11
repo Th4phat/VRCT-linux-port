@@ -649,6 +649,23 @@ export const SETTINGS_ARRAY = [
         logics_template_id: "weight_download_status",
         base_endpoint_name: "sensevoice_weight",
     },
+    // How the local PLaMo model is asked to write: the form of its Japanese and a glossary ("term => translation")
+    {
+        Category: "Translation",
+        Base_Name: "LocalPlamoForm",
+        default_value: "default",
+        ui_template_id: "select",
+        logics_template_id: "get_set",
+        base_endpoint_name: "local_plamo_form",
+    },
+    {
+        Category: "Translation",
+        Base_Name: "LocalPlamoGlossary",
+        default_value: [],
+        ui_template_id: "list",
+        logics_template_id: "get_set",
+        base_endpoint_name: "local_plamo_glossary",
+    },
     {
         Category: "Translation",
         Base_Name: "LlmWeightTypeStatus",
