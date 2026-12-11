@@ -1789,6 +1789,19 @@
    "default": "base"
   },
   {
+   "name": "MIC_WHISPER_WEIGHT_TYPE",
+   "kind": "managed",
+   "type": [
+    "str"
+   ],
+   "allowed": "callable",
+   "readonly": false,
+   "serialize": true,
+   "immediate_save": false,
+   "mutable_tracking": false,
+   "default": ""
+  },
+  {
    "name": "SPEECH_LANGUAGE_MODELS",
    "kind": "validated",
    "validator": "_speech_language_models_validator",
@@ -2593,6 +2606,7 @@
   "SELECTED_RELEASE_CHANNEL",
   "CTRANSLATE2_WEIGHT_TYPE",
   "WHISPER_WEIGHT_TYPE",
+  "MIC_WHISPER_WEIGHT_TYPE",
   "SPEECH_LANGUAGE_MODELS",
   "SELECTED_SPEECH_DEVICE",
   "SELECTED_PLAMO_MODEL",

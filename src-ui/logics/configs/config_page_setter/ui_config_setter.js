@@ -596,6 +596,15 @@ export const SETTINGS_ARRAY = [
         logics_template_id: "get_set",
         base_endpoint_name: "selected_whisper_weight_type",
     },
+    // The microphone's own local recognition model ("": the one above, as the speaker's)
+    {
+        Category: "Transcription",
+        Base_Name: "MicWhisperWeightType",
+        default_value: "",
+        ui_template_id: "select",
+        logics_template_id: "get_set",
+        base_endpoint_name: "mic_whisper_weight_type",
+    },
     {
         Category: "Transcription",
         Base_Name: "SelectedTranscriptionComputeType",

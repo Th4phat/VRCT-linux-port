@@ -232,6 +232,8 @@ fn allowed(name: &str, v: &Value, c: &View) -> Option<bool> {
         "SELECTED_RELEASE_CHANNEL" => in_list("SELECTABLE_RELEASE_CHANNEL_LIST"),
         "CTRANSLATE2_WEIGHT_TYPE" => in_list("SELECTABLE_CTRANSLATE2_WEIGHT_TYPE_LIST"),
         "WHISPER_WEIGHT_TYPE" => in_list("SELECTABLE_WHISPER_WEIGHT_TYPE_LIST"),
+        // "": the microphone uses WHISPER_WEIGHT_TYPE as the speaker does
+        "MIC_WHISPER_WEIGHT_TYPE" => v == "" || in_list("SELECTABLE_WHISPER_WEIGHT_TYPE_LIST"),
         "SELECTED_SPEECH_DEVICE" => in_list("SELECTABLE_SPEECH_DEVICE_LIST"),
         "SELECTED_PLAMO_MODEL" => in_populated("SELECTABLE_PLAMO_MODEL_LIST"),
         "SELECTED_GEMINI_MODEL" => in_populated("SELECTABLE_GEMINI_MODEL_LIST"),

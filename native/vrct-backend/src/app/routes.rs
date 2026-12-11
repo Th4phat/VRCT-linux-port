@@ -15,6 +15,9 @@ pub fn all_routes() -> Vec<(&'static str, Route<App>)> {
     all.push(("/get/data/installed_edition", r(true, h::get_installed_edition)));
     all.push(("/get/data/transcription_hint_words", r(true, h::get_transcription_hint_words)));
     all.push(("/set/data/transcription_hint_words", r(true, h::set_transcription_hint_words)));
+    // the microphone's own local recognition model
+    all.push(("/get/data/mic_whisper_weight_type", r(true, h::get_mic_whisper_weight_type)));
+    all.push(("/set/data/mic_whisper_weight_type", r(true, h::set_mic_whisper_weight_type)));
     // how the local PLaMo model is asked to write
     all.push(("/get/data/local_plamo_form", r(true, h::get_local_plamo_form)));
     all.push(("/set/data/local_plamo_form", r(true, h::set_local_plamo_form)));

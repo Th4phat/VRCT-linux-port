@@ -217,6 +217,16 @@ pub fn set_whisper_weight_type(app: &App, data: Data) -> Result<Reply> {
     Ok(reply)
 }
 
+/// The microphone's own local recognition model ("": WHISPER_WEIGHT_TYPE, as the speaker's)
+pub fn set_mic_whisper_weight_type(app: &App, data: Data) -> Result<Reply> {
+    let before = app.config.get("MIC_WHISPER_WEIGHT_TYPE");
+    let reply = validated(app, "MIC_WHISPER_WEIGHT_TYPE", json!(py_str(&data_or_null(data))))?;
+    if app.config.get("MIC_WHISPER_WEIGHT_TYPE") != before {
+        super::audio::reload_transcription(app);
+    }
+    Ok(reply)
+}
+
 pub fn set_selected_transcription_compute_type(app: &App, data: Data) -> Result<Reply> {
     validated(app, "SELECTED_TRANSCRIPTION_COMPUTE_TYPE", json!(py_str(&data_or_null(data))))
 }

@@ -922,6 +922,7 @@ fn in_use(app: &App, m: &weights::CatalogModel) -> bool {
         return app.config.get("SPEECH_LANGUAGE_MODELS").as_object().is_some_and(|t| t.values().any(|v| *v == m.id));
     }
     app.config.get_str(&format!("{}_WEIGHT_TYPE", m.family.setting().to_uppercase())) == m.id
+        || (m.family.setting() == "whisper" && app.config.get_str("MIC_WHISPER_WEIGHT_TYPE") == m.id)
 }
 
 /// The catalog's models on this PC: the bytes of their folders, installed (SELECTABLE_*_DICT),

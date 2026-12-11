@@ -389,27 +389,35 @@ fn auth(app: &App, engine: &str) -> String {
     app.config.get("TRANSCRIPTION_AUTH_KEYS").get(engine).and_then(Value::as_str).unwrap_or_default().to_string()
 }
 
+/// The local recognition model of `kind`: the microphone's own (MIC_WHISPER_WEIGHT_TYPE) when one is
+/// set, so that it can hear another language than the speaker's model; else WHISPER_WEIGHT_TYPE
+pub fn local_model(app: &App, kind: Kind) -> String {
+    let mic = app.config.get_str("MIC_WHISPER_WEIGHT_TYPE");
+    if kind == Kind::Mic && !mic.is_empty() { mic } else { app.config.get_str("WHISPER_WEIGHT_TYPE") }
+}
+
 /// _create_transcriber: Whisper only when its weight loads (else Google). An ONNX model selected
 /// instead of a Whisper one (transducer, SenseVoice) is loaded as it is: what fails is the error.
 fn create_transcriber(app: &App, kind: Kind, recorder: &Recorder) -> Result<Transcriber> {
     let x = kind.x();
     let s = |name: &str| app.config.get(name).as_str().unwrap_or_default().to_string();
     let http = app.model.http.clone();
-    let onnx = crate::weights::model(&app.config.get_str("WHISPER_WEIGHT_TYPE"))
+    let weight = local_model(app, kind);
+    let onnx = crate::weights::model(&weight)
         .filter(|m| matches!(m.family, crate::weights::Family::Transducer | crate::weights::Family::SenseVoice));
     let engine = match app.config.get_str("SELECTED_TRANSCRIPTION_ENGINE").as_str() {
         "Whisper" if onnx.is_some() => {
             let m = onnx.unwrap();
             Engine::Onnx(crate::onnx_asr::OnnxAsr::load(m, &m.dir(&app.config.env().path_local), crate::onnx_asr::THREADS)?)
         }
-        "Whisper" if whisper_weight_ok(app, &app.config.get_str("WHISPER_WEIGHT_TYPE")) => {
+        "Whisper" if whisper_weight_ok(app, &weight) => {
             let device = app.config.get("SELECTED_TRANSCRIPTION_COMPUTE_DEVICE");
             let (name, index) = (device["device"].as_str().unwrap_or("cpu").to_string(), device["device_index"].as_i64().unwrap_or(0));
             let mut compute_type = app.config.get_str("SELECTED_TRANSCRIPTION_COMPUTE_TYPE");
             if compute_type == "auto" {
                 compute_type = crate::compute::best_compute_type(&device).into();
             }
-            let path = app.config.env().path_local.join("weights").join("whisper").join(app.config.get_str("WHISPER_WEIGHT_TYPE"));
+            let path = app.config.env().path_local.join("weights").join("whisper").join(&weight);
             Engine::Whisper(crate::transcriber::load_whisper(&path, &name, index as i32, &compute_type)?)
         }
         engine @ ("Groq_Whisper" | "OpenAI_Whisper" | "Custom_Whisper") => {
@@ -1419,6 +1427,20 @@ mod tests {
         let app = super::super::test_app(9);
         ipc::take_printed();
         app
+    }
+
+    #[test]
+    fn the_microphone_takes_its_own_model_when_one_is_set() {
+        let app = app();
+        let main = app.config.get_str("WHISPER_WEIGHT_TYPE");
+        assert_eq!((local_model(&app, Kind::Mic), local_model(&app, Kind::Speaker)), (main.clone(), main.clone()));
+        let other = app.config.get("SELECTABLE_WHISPER_WEIGHT_TYPE_LIST").as_array().unwrap().iter()
+            .filter_map(Value::as_str).find(|id| *id != main).unwrap().to_string();
+        super::super::basic::set_mic_whisper_weight_type(&app, Some(json!(other))).unwrap();
+        assert_eq!((local_model(&app, Kind::Mic), local_model(&app, Kind::Speaker)), (other, main.clone()));
+        assert_eq!(super::super::basic::set_mic_whisper_weight_type(&app, Some(json!("no-such-model"))).unwrap().status, 400);
+        super::super::basic::set_mic_whisper_weight_type(&app, Some(json!(""))).unwrap();
+        assert_eq!(local_model(&app, Kind::Mic), main);
     }
 
     /// (status, endpoint, result) of the pushes, without the logs

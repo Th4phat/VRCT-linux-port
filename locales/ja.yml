@@ -350,6 +350,10 @@ config_page:
         whisper_weight_type:
             label: "音声認識モデル"
             desc: "Whisper は容量が大きいモデルほど精度は高いですが、その分CPUやGPUを占有します。\n※特にmediumより容量の大きいモデルは、CPU/GPUの性能によっては使用すらも困難です。\n「モデル」タブで追加した ONNX モデル（Kanaria などのトランスデューサー、SenseVoice）もここに並びます。CPU で動作し、追加したときに入力した言語だけを認識します。"
+        mic_whisper_weight_type:
+            label: "マイクの音声認識モデル"
+            desc: "マイク用に別のモデルを使います。上のモデルが認識しない言語で話すとき（Kanaria は日本語のみ）に選びます。両方で文字起こしをしている間は、2 つのモデルが読み込まれたままになります。"
+            same: "上と同じ"
         transcription_compute_device:
             label: "AI音声認識で使用する処理デバイス"
         speech:

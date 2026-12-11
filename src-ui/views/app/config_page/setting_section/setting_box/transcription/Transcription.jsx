@@ -231,6 +231,7 @@ const TranscriptionEngine_Container = () => {
             {currentSelectedTranscriptionEngine.data === "Whisper" && (
                 <>
                     <WhisperWeightType_Box />
+                    <MicWhisperWeightType_Box />
                     {/* Whisper's own: an ONNX model runs on the CPU, takes no hints and has no such filters */}
                     {!onnx && (
                         <>
@@ -304,6 +305,28 @@ const WhisperWeightType_Box = () => {
             weights={weights}
             selected={currentSelectedWhisperWeightType}
             selectFunction={setSelectedWhisperWeightType}
+        />
+    );
+};
+
+// The microphone's own model, for a language the model above does not recognize (Kanaria: Japanese only)
+const SAME_MODEL_ID = "__same__";
+const MicWhisperWeightType_Box = () => {
+    const { t } = useI18n();
+    const { currentMicWhisperWeightType, setMicWhisperWeightType } = useTranscription();
+    const { weights } = useLocalRecognitionModels();
+    const prefix = "config_page.transcription.mic_whisper_weight_type";
+    const list = { [SAME_MODEL_ID]: t(`${prefix}.same`) };
+    weights.filter(weight => weight.is_downloaded).forEach(({ id }) => { list[id] = id; });
+    return (
+        <DropdownMenuContainer
+            dropdown_id="mic_whisper_weight_type"
+            label={t(`${prefix}.label`)}
+            desc={t(`${prefix}.desc`)}
+            selected_id={list[currentMicWhisperWeightType.data] ? currentMicWhisperWeightType.data : SAME_MODEL_ID}
+            list={list}
+            selectFunction={({ selected_id }) => setMicWhisperWeightType(selected_id === SAME_MODEL_ID ? "" : selected_id)}
+            state={currentMicWhisperWeightType.state}
         />
     );
 };
