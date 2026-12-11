@@ -6,6 +6,9 @@
 // version must all match the DLL. Each call mirrors what python/cpp/{translator,whisper}.cc and
 // replica_pool.h do for the Python binding. Errors are returned as nullptr / -1 and the message
 // is kept per thread (ct2_last_error).
+//
+// Linux: built with g++ (C++17, the C++11 std::string ABI) against the 4.9.0 headers, as the
+// manylinux wheel's libctranslate2 (GCC 14, std::__cxx11 in its exports) needs.
 #include <cstdio>
 #include <cstring>
 #include <exception>

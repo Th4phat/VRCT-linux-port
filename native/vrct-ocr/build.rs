@@ -15,9 +15,20 @@ fn main() {
 
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../third_party/onnxruntime");
     println!("cargo:rerun-if-changed={}", dir.display());
+    // Linux: libonnxruntime.so.<version> (and the providers library) of the manylinux wheel
+    let linux = std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux");
+    let is_lib = |p: &Path| match linux {
+        true => p.file_name().is_some_and(|n| n.to_string_lossy().contains(".so")),
+        false => p.extension().is_some_and(|e| e == "dll"),
+    };
     let dlls: Vec<PathBuf> = std::fs::read_dir(&dir)
-        .map(|d| d.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "dll")).collect())
+        .map(|d| d.flatten().map(|e| e.path()).filter(|p| is_lib(p)).collect())
         .unwrap_or_default();
+    if linux && dlls.is_empty() {
+        // only `cargo check` works without it; OCR and Silero VAD load it at run time
+        println!("cargo:warning=no libonnxruntime in {}: run `cargo xtask fetch-native` in native/", dir.display());
+        return;
+    }
     assert!(!dlls.is_empty(), "no onnxruntime.dll in {}: run `cargo xtask fetch-native` in native/", dir.display());
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
     // OUT_DIR = target/<profile>/build/vrct-ocr-<hash>/out (cargo 1.100: build/vrct-ocr/<hash>/out)

@@ -86,7 +86,7 @@ fn sgemm() -> Result<Sgemm> {
                 .filter_map(|d| std::fs::read_dir(d).ok())
                 .flat_map(|entries| entries.flatten().map(|e| e.path()))
                 .find(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("libopenblas64_")))
-                .ok_or_else(|| format!("libopenblas64_*.dll not found in {} or its _internal", dir.display()))?;
+                .ok_or_else(|| format!("libopenblas64_* not found in {} or its _internal", dir.display()))?;
             load_sgemm(&dll).map_err(|e| format!("{}: {e}", dll.display()))
         })
         .clone()

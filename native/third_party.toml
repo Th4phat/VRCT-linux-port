@@ -5,6 +5,10 @@
 # → fetch-native → ビルド → 回帰テスト。CTranslate2 はヘッダーも同じ版のタグに合わせる。
 #
 # files はアーカイブ内のパス。末尾の * は前方一致 (DLL の名前に版やハッシュが入るもの)。
+#
+# Linux: an entry's [<name>.linux] table (wheel or url, sha256, files, extra notices) replaces its
+# package on Linux; the rest (version, licenses, headers, notices) is shared. Entries without one are
+# platform-independent data. windows_only entries (VR, the VR keyboard), CUDA and AMD are skipped.
 
 [ctranslate2]
 version = "4.9.0"
@@ -17,6 +21,24 @@ headers_sha256 = "f00d80d10d6ca46b310fa68fa23d36fb34b9cfc6758b6ae5242b3ba89e67a6
 headers_dir = "CTranslate2-4.9.0/include/"
 license_url = "https://raw.githubusercontent.com/OpenNMT/CTranslate2/v4.9.0/LICENSE"
 license_sha256 = "54aa79d9fe3c09e67a16dcd95b9e88676405a6ec174efda31036983cf7672ecb"
+
+[ctranslate2.linux]
+# The manylinux wheel's library (GCC 14, C++11 string ABI, MKL linked in) and the GNU OpenMP runtime
+# it loads (libgomp of GCC 8.5, AlmaLinux 8; GPL-3.0 with the GCC Runtime Library Exception). The
+# wheel has no license text for libgomp, so GCC's are fetched.
+wheel = "ctranslate2-4.9.0-cp311-cp311-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl"
+sha256 = "9cb2363ff54810a3a38d0579fe2818138ba8d605215906e9e68022cfe5b663eb"
+files = ["ctranslate2.libs/libctranslate2-*", "ctranslate2.libs/libgomp-*"]
+
+[[ctranslate2.linux.notices]]
+name = "libgomp-COPYING3"
+url = "https://raw.githubusercontent.com/gcc-mirror/gcc/releases/gcc-8.5.0/COPYING3"
+sha256 = "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
+
+[[ctranslate2.linux.notices]]
+name = "libgomp-COPYING.RUNTIME"
+url = "https://raw.githubusercontent.com/gcc-mirror/gcc/releases/gcc-8.5.0/COPYING.RUNTIME"
+sha256 = "9d6b43ce4d8de0c878bf16b54d8e7a10d9bd42b75178153e3af6a815bdc90f74"
 
 [ctranslate2-rocm]
 version = "4.9.0"
@@ -95,6 +117,12 @@ sha256 = "cd25bcecc4974d09257ffcd1f098ee778f7834c3ad767fe5db785be9a4aa9cb2"
 files = ["numpy.libs/libopenblas64_*"]
 licenses = ["numpy-1.26.4.dist-info/LICENSE.txt"]
 
+[numpy.linux]
+# OpenBLAS needs the libgfortran and libquadmath beside it (their notices are in the Linux LICENSE.txt)
+wheel = "numpy-1.26.4-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl"
+sha256 = "666dbfb6ec68962c033a450943ded891bed2d54e6755e35e5835d63f4f6931d5"
+files = ["numpy.libs/libopenblas64_*", "numpy.libs/libgfortran-*", "numpy.libs/libquadmath-*"]
+
 [onnxruntime]
 version = "1.30.0"
 wheel = "onnxruntime-1.30.0-cp311-cp311-win_amd64.whl"
@@ -102,10 +130,16 @@ sha256 = "0edd0145a6e3fce8a1276491dc784d615e3c58bcb952c9b4e5c876d5c6a12ad7"
 files = ["onnxruntime/capi/onnxruntime.dll", "onnxruntime/capi/onnxruntime_providers_shared.dll"]
 licenses = ["onnxruntime/LICENSE", "onnxruntime/ThirdPartyNotices.txt"]
 
+[onnxruntime.linux]
+wheel = "onnxruntime-1.30.0-cp311-cp311-manylinux_2_28_x86_64.whl"
+sha256 = "fd54b314ea385bcecac69ab431f020ba503e3878dad4ebb645fec5a24b041242"
+files = ["onnxruntime/capi/libonnxruntime.so.1.30.0", "onnxruntime/capi/libonnxruntime_providers_shared.so"]
+
 [openvr]
 # Valve の OpenVR 1.26.7 の openvr_api.dll。今の Python 版の pyopenvr 1.26.701 が同梱しているものとバイト単位で同じ。
 # vrct-openvr が関数テーブルで呼ぶ (openvr_sys クレートは SDK 2.x をソースからビルドし、CMake と libclang が要るため使わない)
 version = "1.26.7"
+windows_only = true
 url = "https://github.com/ValveSoftware/openvr/raw/v1.26.7/bin/win64/openvr_api.dll"
 file = "openvr_api.dll"
 sha256 = "5e591aa3f4a991edcc8910921833edafa67a1b117849bbb4e235df9833bed7a3"
@@ -122,6 +156,7 @@ license_sha256 = "f56ff606104d4ef18e617921a75c73ad73b5a1a1d70c69590c29de16919e04
 # フォーク misyaguziya/librime のリリース vrct-7bc3fb0 に置いてそこから取る (中身は上流と同じ、SHA-256 も同じ)。
 # 次の安定版が出たらそれに替える。
 version = "latest-7bc3fb0"
+windows_only = true
 url = "https://github.com/misyaguziya/librime/releases/download/vrct-7bc3fb0/rime-7bc3fb0-Windows-msvc-x64.7z"
 sha256 = "ce4a792b941efdcbe567af020cce72c5fd02ba59ee69e800856962abc2bb0452"
 files = ["dist/lib/rime.dll"]
@@ -129,6 +164,7 @@ files = ["dist/lib/rime.dll"]
 [librime-opencc]
 # 同じビルドの依存に入っている OpenCC 1.1.9 の変換データ (繁体字・簡体字、Apache-2.0)
 version = "latest-7bc3fb0"
+windows_only = true
 url = "https://github.com/misyaguziya/librime/releases/download/vrct-7bc3fb0/rime-deps-7bc3fb0-Windows-msvc-x64.7z"
 sha256 = "22f6f05724e58934fd411c5bfc54cb945e2d492a4608bd9f5cbe2d05242f2969"
 files = ["share/opencc/*"]
@@ -175,6 +211,13 @@ sha256 = "4b45cbe16d7b71b89ae6127e26e0d90a029198ca5e958ad8e3d0b8bbed364d8b"
 name = "miniaudio-LICENSE"
 url = "https://raw.githubusercontent.com/nyosegawa/speech.cpp/v0.11.3/vendor/miniaudio/LICENSE"
 sha256 = "bde09ed161fef45da2194cba70601aab33ca6fdfe6eed2e3d95efd15b48561f9"
+
+[speech-cpp.linux]
+# The Vulkan build's `speech` (speech.cpp and ggml linked in, so libspeech.so.4 is not used). It needs
+# the system's Vulkan loader (libvulkan.so.1) and runs on the CPU when there is no Vulkan device.
+url = "https://github.com/nyosegawa/speech.cpp/releases/download/v0.11.3/speech-0.11.3-linux-x64-vulkan.zip"
+sha256 = "29f52d271c2f475e98b38679aebc03d493394912bbd09f24b9d49818ab6cee81"
+files = ["speech"]
 
 [rapidocr]
 # RapidOCR 3.9.2 が同梱しているモデル (PP-OCRv6 small と向きの判定)

@@ -4,6 +4,9 @@
 //!
 //! The DLL loads libiomp5md.dll and cudnn64_9.dll from its folder; for CUDA the cuBLAS / cuDNN DLLs
 //! of the nvidia-*-cu12 wheels must be on PATH too.
+//!
+//! Linux: the manylinux wheel's libctranslate2-<hash>.so.4.9.0 (CPU), which loads the GNU OpenMP
+//! runtime beside it (libgomp-<hash>.so.1.0.0, through its RPATH $ORIGIN).
 use anyhow::{bail, Result};
 use std::ffi::{c_char, c_void, CStr, CString};
 use std::path::Path;
@@ -99,7 +102,8 @@ fn joined(tokens: &[String]) -> Result<Vec<u8>> {
 }
 
 /// Points the C runtime's stderr (shared by ctranslate2.dll) at a file, so nothing reaches the UI's
-/// stderr pipe. Returns false on failure.
+/// stderr pipe. Returns false on failure. (Linux: glibc keeps file descriptor 2 for it, so the whole
+/// process's stderr goes to the file, Rust's own and that of children started later included.)
 pub fn redirect_stderr(path: &Path) -> bool {
     match path.to_str().map(CString::new) {
         Some(Ok(p)) => unsafe { ffi::ct2_redirect_stderr(p.as_ptr()) },

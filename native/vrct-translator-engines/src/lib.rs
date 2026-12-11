@@ -38,6 +38,10 @@ fn load(path: &str) -> Result<Api, String> {
 }
 
 fn api() -> Result<&'static Api, String> {
+    // the DLL is a Windows binary only: nothing is loaded elsewhere
+    if cfg!(not(windows)) {
+        return Err(format!("the web translators ({DLL}) are Windows-only: not available on Linux"));
+    }
     static API: OnceLock<Result<Api, String>> = OnceLock::new();
     API.get_or_init(|| load(DLL)).as_ref().map_err(Clone::clone)
 }
@@ -76,11 +80,13 @@ pub fn translate_text(query_text: Option<&str>, translator: &str, from_language:
 mod tests {
     use super::*;
 
+    #[cfg(windows)]
     fn bundled() -> Api {
         load(concat!(env!("CARGO_MANIFEST_DIR"), "/bin/translator_engines.dll")).unwrap()
     }
 
     #[test]
+    #[cfg(windows)]
     fn blank_text_gives_empty_without_a_request() {
         let api = bundled();
         assert_eq!(call(&api, Some(" \n"), "google", Some("ja"), Some("en"), Some(5.0)), Ok(String::new()));
@@ -88,6 +94,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(windows)]
     fn errors_come_back_as_messages() {
         let api = bundled();
         let err = call(&api, Some("hi"), "nope", None, None, Some(5.0)).unwrap_err();
@@ -99,5 +106,12 @@ mod tests {
     fn a_missing_dll_is_an_error() {
         let err = load("no_such_translator_engines.dll").err().unwrap();
         assert!(err.starts_with(DLL), "{err}");
+    }
+
+    #[test]
+    #[cfg(not(windows))]
+    fn unavailable_off_windows() {
+        let err = translate_text(Some("hi"), "google", Some("ja"), Some("en"), Some(5.0)).unwrap_err();
+        assert!(err.contains("not available on Linux"), "{err}");
     }
 }

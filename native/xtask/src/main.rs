@@ -9,6 +9,10 @@
 //! native/third_party.toml の wheel (PyPI)・単体のファイル (`url`)・ヘッダー (GitHub のタグ) を取ってきて
 //! SHA-256 を照合し、指定のファイルだけを native/third_party/<name>/ に取り出す。ダウンロードは
 //! native/third_party/.cache/ に残し、次回は照合だけする。
+//!
+//! Linux: each entry's `[<name>.linux]` table (the manylinux wheel or the Linux archive) replaces its
+//! wheel / url / sha256 / files; `windows_only`, CUDA and AMD entries are skipped. stage-sidecar puts
+//! the .so files in _internal/ (the sidecar's rpath is $ORIGIN/_internal).
 use anyhow::{bail, Context, Result};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -50,6 +54,37 @@ struct Entry {
     /// Component notices when a binary package omits the license texts.
     #[serde(default)]
     notices: Vec<Notice>,
+    /// Not fetched or staged on Linux (VR, the VR keyboard)
+    #[serde(default)]
+    windows_only: bool,
+    linux: Option<Linux>,
+}
+
+/// `[<name>.linux]`: the Linux package (the rest of the entry is shared), and the notices of what
+/// only the Linux build bundles
+#[derive(Deserialize)]
+struct Linux {
+    #[serde(default)]
+    wheel: String,
+    url: Option<String>,
+    sha256: String,
+    files: Vec<String>,
+    #[serde(default)]
+    notices: Vec<Notice>,
+}
+
+impl Entry {
+    /// The entry as fetched on Linux, or None for a Windows-only one
+    fn for_linux(mut self) -> Option<Self> {
+        if self.windows_only || self.cuda || self.amd {
+            return None;
+        }
+        if let Some(l) = self.linux.take() {
+            (self.wheel, self.url, self.sha256, self.files) = (l.wheel, l.url, l.sha256, l.files);
+            self.notices.extend(l.notices);
+        }
+        Some(self)
+    }
 }
 
 #[derive(Deserialize)]
@@ -133,6 +168,12 @@ fn extract_wheel(wheel: &Path, files: &[String], dest: &Path, relative_to: Optio
         fs::create_dir_all(out.parent().unwrap())?;
         let mut f = fs::File::create(&out)?;
         std::io::copy(&mut member, &mut f)?;
+        // an executable stays one (speech.cpp's Linux `speech`)
+        #[cfg(unix)]
+        if member.unix_mode().is_some_and(|m| m & 0o111 != 0) {
+            use std::os::unix::fs::PermissionsExt;
+            f.set_permissions(fs::Permissions::from_mode(0o755))?;
+        }
         println!("  {}", out.display());
     }
     if let Some(k) = found.iter().position(|f| !f) {
@@ -202,7 +243,10 @@ fn extract_headers(tarball: &Path, dir: &str, dest: &Path) -> Result<()> {
 
 fn fetch_native(cuda: bool, amd: bool) -> Result<()> {
     let native = native_dir();
-    let table: BTreeMap<String, Entry> = toml::from_str(&fs::read_to_string(native.join("third_party.toml"))?)?;
+    let mut table: BTreeMap<String, Entry> = toml::from_str(&fs::read_to_string(native.join("third_party.toml"))?)?;
+    if cfg!(not(windows)) {
+        table = table.into_iter().filter_map(|(name, e)| Some((name, e.for_linux()?))).collect();
+    }
     let root = native.join("third_party");
     let cache = root.join(".cache");
     fs::create_dir_all(&cache)?;
@@ -310,11 +354,19 @@ fn copy_dir(src: &Path, dst: &Path) -> Result<()> {
     Ok(())
 }
 
+/// A shared library of this platform: *.dll, or on Linux *.so / *.so.<version> (the wheels' names)
+fn is_lib(path: &Path) -> bool {
+    match cfg!(windows) {
+        true => path.extension().is_some_and(|e| e.eq_ignore_ascii_case("dll")),
+        false => path.file_name().is_some_and(|n| n.to_str().is_some_and(|n| n.ends_with(".so") || n.contains(".so."))),
+    }
+}
+
 /// Copies the DLLs of a third_party folder (fetch-native's) into `dest`
 fn copy_dlls(from: &Path, dest: &Path) -> Result<()> {
     for entry in fs::read_dir(from).with_context(|| format!("{}: run `cargo xtask fetch-native` first", from.display()))? {
         let path = entry?.path();
-        if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("dll")) {
+        if is_lib(&path) {
             fs::copy(&path, dest.join(path.file_name().unwrap()))?;
         }
     }
@@ -329,6 +381,9 @@ fn stage_sidecar(out: &Path, release: bool, cuda: bool, amd: bool, exe_name: &st
     let built = native.join("target").join(if release { "release" } else { "debug" });
     let third_party = native.join("third_party");
     let data = native.join("data");
+    if cfg!(not(windows)) && weights.is_some() {
+        bail!("--weights is for Windows: on Linux the sidecar reads weights/ from its data folder (set VRCT_DATA_DIR)");
+    }
     if amd {
         for file in ["ctranslate2-rocm/ctranslate2.dll", "rocm-libraries/hipblas.dll", "rocm-libraries/rocsolver.dll",
                      "rocm-libraries/rocblas.dll", "rocm-libraries/libhipblaslt.dll"] {
@@ -359,8 +414,11 @@ fn stage_sidecar(out: &Path, release: bool, cuda: bool, amd: bool, exe_name: &st
         }
     }
     fs::create_dir_all(&internal)?;
-    fs::copy(built.join("VRCT-sidecar.exe"), out.join(exe_name)).context("build VRCT-sidecar first")?;
+    fs::copy(built.join(format!("VRCT-sidecar{}", std::env::consts::EXE_SUFFIX)), out.join(exe_name)).context("build VRCT-sidecar first")?;
     let mut dll_dirs = vec!["ctranslate2", "numpy", "onnxruntime", "openvr", "librime"];
+    if cfg!(not(windows)) {
+        dll_dirs.retain(|d| !matches!(*d, "openvr" | "librime")); // VR and the VR keyboard are Windows-only
+    }
     if cuda {
         dll_dirs.extend(["nvidia-cublas-cu12", "nvidia-cudnn-cu12"]);
     }
@@ -368,9 +426,11 @@ fn stage_sidecar(out: &Path, release: bool, cuda: bool, amd: bool, exe_name: &st
         copy_dlls(&third_party.join(dir), &internal)?;
     }
     // speech.cpp (an optional local speech-recognition engine): speech.exe beside its speech.dll
+    // (Linux: the Vulkan build's `speech` has speech.cpp and ggml linked in, so libspeech.so.4 is not needed)
     let speech = internal.join("speech");
     fs::create_dir_all(&speech)?;
-    for name in ["speech.exe", "speech.dll"] {
+    let speech_files: &[&str] = if cfg!(windows) { &["speech.exe", "speech.dll"] } else { &["speech"] };
+    for name in speech_files {
         fs::copy(third_party.join("speech-cpp").join(name), speech.join(name)).context("speech-cpp: run fetch-native")?;
     }
     if amd {
@@ -383,9 +443,11 @@ fn stage_sidecar(out: &Path, release: bool, cuda: bool, amd: bool, exe_name: &st
             copy_dir(&libraries.join(dir), &rocm.join(dir))?;
         }
     }
-    // the web translators: a binary of the repository (its source is not in it)
-    fs::copy(native.join("vrct-translator-engines/bin/translator_engines.dll"), internal.join("translator_engines.dll"))
-        .context("vrct-translator-engines/bin/translator_engines.dll")?;
+    // the web translators: a binary of the repository (its source is not in it; Windows-only)
+    if cfg!(windows) {
+        fs::copy(native.join("vrct-translator-engines/bin/translator_engines.dll"), internal.join("translator_engines.dll"))
+            .context("vrct-translator-engines/bin/translator_engines.dll")?;
+    }
     copy_dir(&data.join("translation_settings"), &internal.join("translation_settings"))?;
     copy_dir(&data.join("fonts"), &internal.join("fonts"))?;
     copy_dir(&data.join("sudachi"), &internal.join("sudachi"))?;
@@ -397,7 +459,9 @@ fn stage_sidecar(out: &Path, release: bool, cuda: bool, amd: bool, exe_name: &st
     }
     // the VR keyboard: OpenCC's data (Traditional / Simplified Chinese) beside rime.dll; the
     // dictionaries are downloaded when the VR UI is first on
-    copy_dir(&third_party.join("librime-opencc"), &internal.join("rime").join("opencc")).context("librime-opencc: run fetch-native")?;
+    if cfg!(windows) {
+        copy_dir(&third_party.join("librime-opencc"), &internal.join("rime").join("opencc")).context("librime-opencc: run fetch-native")?;
+    }
     // OCR: the bubble detector (with its notices) and RapidOCR's models
     copy_dir(&data.join("ocr"), &internal.join("ocr"))?;
     let rapidocr = internal.join("ocr").join("rapidocr");
@@ -431,6 +495,9 @@ fn stage_sidecar(out: &Path, release: bool, cuda: bool, amd: bool, exe_name: &st
                        ("vrct-ime/RIME_THIRD_PARTY_NOTICES.txt", "rime.txt"),
                        ("vrct-translator-engines/LICENSE", "translator_engines.txt"),
                        ("vrct-translator-engines/THIRD_PARTY_LICENSES.txt", "rust-crates-translator_engines.txt")] {
+        if cfg!(not(windows)) && (from.starts_with("vrct-ime/") || from.starts_with("vrct-translator-engines/")) {
+            continue; // not staged on Linux
+        }
         fs::copy(native.join(from), licenses.join(to)).with_context(|| from.to_string())?;
     }
     if let Some(weights) = weights {
@@ -570,12 +637,15 @@ fn main() -> Result<()> {
     if cuda && amd {
         bail!("--cuda and --amd are mutually exclusive");
     }
+    if cfg!(not(windows)) && (cuda || amd) {
+        bail!("--cuda and --amd are Windows editions (Linux runs CTranslate2 on the CPU)");
+    }
     match args.first().map(String::as_str) {
         Some("fetch-native") => fetch_native(cuda, amd),
         Some("stage-sidecar") => stage_sidecar(&PathBuf::from(arg(&args, "--out").context("--out <dir>")?),
                                                args.iter().any(|a| a == "--release"),
                                                cuda, amd,
-                                               &arg(&args, "--exe-name").unwrap_or_else(|| "VRCT-sidecar.exe".into()),
+                                               &arg(&args, "--exe-name").unwrap_or_else(|| format!("VRCT-sidecar{}", std::env::consts::EXE_SUFFIX)),
                                                arg(&args, "--weights").map(PathBuf::from)),
         Some("release-zip") => {
             let out = PathBuf::from(arg(&args, "--out").context("--out <zip>")?);
@@ -587,5 +657,36 @@ fn main() -> Result<()> {
             &arg(&args, "--revision").unwrap_or_else(|| "main".into()),
             arg(&args, "--only").map(|o| o.split(',').map(String::from).collect())),
         _ => bail!("usage: cargo xtask fetch-native [--cuda | --amd] | stage-sidecar --out <dir> [--release] [--cuda | --amd] [--exe-name <name>] [--weights <dir>] | release-zip --out <zip> | model-catalog-files <repo> [--revision <rev>] [--only a,b]"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// third_party.toml as Linux reads it: the Linux packages replace the Windows ones, data is shared
+    /// and the Windows-only parts are left out
+    #[test]
+    fn linux_entries() {
+        let table: BTreeMap<String, Entry> = toml::from_str(&fs::read_to_string(native_dir().join("third_party.toml")).unwrap()).unwrap();
+        let linux: BTreeMap<String, Entry> = table.into_iter().filter_map(|(name, e)| Some((name, e.for_linux()?))).collect();
+        for name in ["openvr", "librime", "librime-opencc", "ctranslate2-rocm", "rocm-libraries", "nvidia-cublas-cu12"] {
+            assert!(!linux.contains_key(name), "{name}");
+        }
+        let ct2 = &linux["ctranslate2"];
+        assert!(ct2.wheel.contains("manylinux") && ct2.url.is_none() && ct2.headers_url.is_some());
+        assert_eq!(ct2.notices.len(), 2); // libgomp's
+        let speech = &linux["speech-cpp"];
+        assert!(speech.wheel.is_empty() && speech.url.as_deref().is_some_and(|u| u.ends_with("linux-x64-vulkan.zip")));
+        assert_eq!((speech.files.as_slice(), speech.notices.len()), (&["speech".to_string()][..], 3));
+        assert!(linux["numpy"].wheel.contains("manylinux") && linux["onnxruntime"].wheel.contains("manylinux"));
+        assert!(linux["sudachidict-full"].url.is_some() && linux["faster-whisper"].wheel.ends_with("-none-any.whl"));
+    }
+
+    #[test]
+    fn libraries_by_platform() {
+        let names = ["libgomp-e985bcbb.so.1.0.0", "libonnxruntime_providers_shared.so", "onnxruntime.dll", "LICENSE.source"];
+        let libs: Vec<&str> = names.into_iter().filter(|n| is_lib(Path::new(n))).collect();
+        assert_eq!(libs, if cfg!(windows) { vec!["onnxruntime.dll"] } else { vec!["libgomp-e985bcbb.so.1.0.0", "libonnxruntime_providers_shared.so"] });
     }
 }
