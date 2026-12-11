@@ -32,7 +32,8 @@
     "build-sidecar-linux": "sh scripts/build-linux.sh sidecar",
     "dev-linux": "npm run build-sidecar-linux && npm run dev-ui-linux",
     "dev-ui-linux": "npm-run-all --parallel vite tauri-dev",
-    "build-linux": "sh scripts/build-linux.sh appimage"
+    "build-linux": "sh scripts/build-linux.sh appimage",
+    "install-linux": "sh scripts/install-linux.sh"
   },
   "dependencies": {
     "@babel/standalone": "7.27.0",
