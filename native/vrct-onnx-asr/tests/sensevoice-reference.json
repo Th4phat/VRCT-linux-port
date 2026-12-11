@@ -1,0 +1,1381 @@
+{
+ "source": "sherpa-onnx 2.0.4 (onnxruntime 1.28.2), OfflineRecognizer.from_sense_voice(num_threads=4, language, use_itn) on testdata/whisper/audio; csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17 at 2365baeacb507f821a0c8120fcee3d484dba7a07. Forced language: en for en*, ja for the rest.",
+ "sherpa-onnx": {
+  "model.int8.onnx": {
+   "auto-itn": {
+    "en00": {
+     "text": "Hello, how are you today?",
+     "lang": "<|en|>"
+    },
+    "en01": {
+     "text": "I can't believe it's already October.",
+     "lang": "<|en|>"
+    },
+    "en02": {
+     "text": "We're going to the store, do you need anything?",
+     "lang": "<|en|>"
+    },
+    "en03": {
+     "text": "The meeting starts at 330 pm, so don't be late.",
+     "lang": "<|en|>"
+    },
+    "en04": {
+     "text": "She said it's fine, but I'm not sure.",
+     "lang": "<|en|>"
+    },
+    "en05": {
+     "text": "Let's meet at the station in front of the big clock.",
+     "lang": "<|en|>"
+    },
+    "en06": {
+     "text": "This world is so beautiful at night.",
+     "lang": "<|en|>"
+    },
+    "en07": {
+     "text": "I've been playing VR chat for about two years now.",
+     "lang": "<|en|>"
+    },
+    "en08": {
+     "text": "Could you speak a little more slowly, please?",
+     "lang": "<|en|>"
+    },
+    "en09": {
+     "text": "Thanks for the help, I really appreciate it.",
+     "lang": "<|en|>"
+    },
+    "en10": {
+     "text": "Wait, what did you just say?",
+     "lang": "<|en|>"
+    },
+    "en11": {
+     "text": "He's got three cats and two dogs.",
+     "lang": "<|en|>"
+    },
+    "ja00": {
+     "text": "こんにちは、今日はとてもいい 天気 ですね。",
+     "lang": "<|ja|>"
+    },
+    "ja01": {
+     "text": "この ワールド 夜景 が すごく 綺麗。",
+     "lang": "<|ja|>"
+    },
+    "ja02": {
+     "text": "ちょっと 待 って マイク の 調子 が 悪い みたい。",
+     "lang": "<|ja|>"
+    },
+    "ja03": {
+     "text": "明日 の 夜 9時 に また 集まり ましょう。",
+     "lang": "<|ja|>"
+    },
+    "ja04": {
+     "text": "はめまして 日本 から 来 ま した よろし くお 願い し ます。",
+     "lang": "<|ja|>"
+    },
+    "ja05": {
+     "text": "それ 本 当に 面白 いね 笑ら。",
+     "lang": "<|ja|>"
+    },
+    "ja06": {
+     "text": "音声 が 途切れ てい ま すか 聞こえ ま すか？",
+     "lang": "<|ja|>"
+    },
+    "ja07": {
+     "text": "翻訳 ツール を 使 って 話し ています。",
+     "lang": "<|ja|>"
+    },
+    "ja08": {
+     "text": "ブルキット は 楽しい です。",
+     "lang": "<|ja|>"
+    },
+    "ja09": {
+     "text": "カタカナ の 半角 も 混ぜ て みる。",
+     "lang": "<|ja|>"
+    },
+    "ja10": {
+     "text": "ありがとうと 言 いたかっ た だけ です。",
+     "lang": "<|ja|>"
+    },
+    "ja11": {
+     "text": "位 つい の 部屋 に 集合 して ください。",
+     "lang": "<|ja|>"
+    },
+    "noise": {
+     "text": "그.",
+     "lang": "<|ko|>"
+    },
+    "short": {
+     "text": "？",
+     "lang": "<|ja|>"
+    },
+    "silence": {
+     "text": "그.",
+     "lang": "<|ko|>"
+    },
+    "tone": {
+     "text": "I.",
+     "lang": "<|en|>"
+    }
+   },
+   "forced-itn": {
+    "en00": {
+     "text": "Hello, how are you today?",
+     "lang": "<|en|>"
+    },
+    "en01": {
+     "text": "I can't believe it's already October.",
+     "lang": "<|en|>"
+    },
+    "en02": {
+     "text": "We're going to the store, do you need anything?",
+     "lang": "<|en|>"
+    },
+    "en03": {
+     "text": "The meeting starts at 330 pm, so don't be late.",
+     "lang": "<|en|>"
+    },
+    "en04": {
+     "text": "She said it's fine, but I'm not sure.",
+     "lang": "<|en|>"
+    },
+    "en05": {
+     "text": "Let's meet at the station in front of the big clock.",
+     "lang": "<|en|>"
+    },
+    "en06": {
+     "text": "This world is so beautiful at night.",
+     "lang": "<|en|>"
+    },
+    "en07": {
+     "text": "I've been playing VR chat for about two years now.",
+     "lang": "<|en|>"
+    },
+    "en08": {
+     "text": "Could you speak a little more slowly, please?",
+     "lang": "<|en|>"
+    },
+    "en09": {
+     "text": "Thanks for the help, I really appreciate it.",
+     "lang": "<|en|>"
+    },
+    "en10": {
+     "text": "Wait, what did you just say?",
+     "lang": "<|en|>"
+    },
+    "en11": {
+     "text": "He's got three cats and two dogs.",
+     "lang": "<|en|>"
+    },
+    "ja00": {
+     "text": "こんにちは、今日は とてもいい 天気 ですね。",
+     "lang": "<|ja|>"
+    },
+    "ja01": {
+     "text": "この ワールド 夜景 が すごく 綺麗。",
+     "lang": "<|ja|>"
+    },
+    "ja02": {
+     "text": "ちょっと 待 って マイク の 調子 が 悪い みたい。",
+     "lang": "<|ja|>"
+    },
+    "ja03": {
+     "text": "明日 の 夜 9 時 に また 集まり ましょう。",
+     "lang": "<|ja|>"
+    },
+    "ja04": {
+     "text": "はめまして 日本 から 来 ま した よろし くお 願い し ます。",
+     "lang": "<|ja|>"
+    },
+    "ja05": {
+     "text": "それ 本 当に 面白 いね 笑ら。",
+     "lang": "<|ja|>"
+    },
+    "ja06": {
+     "text": "音声 が 途切れ ていま すか 聞こえ ま すか？",
+     "lang": "<|ja|>"
+    },
+    "ja07": {
+     "text": "翻訳 ツール を 使 って 話し ています。",
+     "lang": "<|ja|>"
+    },
+    "ja08": {
+     "text": "ブルキット は 楽しい です。",
+     "lang": "<|ja|>"
+    },
+    "ja09": {
+     "text": "カタカナ の 半角 も 混ぜ て みる。",
+     "lang": "<|ja|>"
+    },
+    "ja10": {
+     "text": "ありがとうと 言 いたかっ た だけ です。",
+     "lang": "<|ja|>"
+    },
+    "ja11": {
+     "text": "位 つい の 部屋 に 集合 して ください。",
+     "lang": "<|ja|>"
+    },
+    "noise": {
+     "text": "こ。",
+     "lang": "<|ja|>"
+    },
+    "short": {
+     "text": "？",
+     "lang": "<|ja|>"
+    },
+    "silence": {
+     "text": "こ。",
+     "lang": "<|ja|>"
+    },
+    "tone": {
+     "text": "。",
+     "lang": "<|ja|>"
+    }
+   },
+   "auto-noitn": {
+    "en00": {
+     "text": "hello how are you today",
+     "lang": "<|en|>"
+    },
+    "en01": {
+     "text": "i can't believe it's already october",
+     "lang": "<|en|>"
+    },
+    "en02": {
+     "text": "we're going to the store do you need anything",
+     "lang": "<|en|>"
+    },
+    "en03": {
+     "text": "the meeting starts at 330 pm so don't be late",
+     "lang": "<|en|>"
+    },
+    "en04": {
+     "text": "she said it's fine but i'm not sure",
+     "lang": "<|en|>"
+    },
+    "en05": {
+     "text": "let's meet at the station in front of the big clock",
+     "lang": "<|en|>"
+    },
+    "en06": {
+     "text": "this world is so beautiful at night",
+     "lang": "<|en|>"
+    },
+    "en07": {
+     "text": "i've been playing vr chat for about two years now",
+     "lang": "<|en|>"
+    },
+    "en08": {
+     "text": "could you speak a little more slowly please",
+     "lang": "<|en|>"
+    },
+    "en09": {
+     "text": "thanks for the help i really appreciate it",
+     "lang": "<|en|>"
+    },
+    "en10": {
+     "text": "wait what did you just say",
+     "lang": "<|en|>"
+    },
+    "en11": {
+     "text": "he's got three cats and two dogs",
+     "lang": "<|en|>"
+    },
+    "ja00": {
+     "text": "こんにちは今日はとてもいい天気ですね",
+     "lang": "<|ja|>"
+    },
+    "ja01": {
+     "text": "このワールド夜景がすごく綺麗",
+     "lang": "<|ja|>"
+    },
+    "ja02": {
+     "text": "ちょっと待ってマイクの調子が悪いみたい",
+     "lang": "<|ja|>"
+    },
+    "ja03": {
+     "text": "明日の夜9時にまた集まりましょう",
+     "lang": "<|ja|>"
+    },
+    "ja04": {
+     "text": "はじめまして日本から来ましたよろしくお願いします",
+     "lang": "<|ja|>"
+    },
+    "ja05": {
+     "text": "それ本当に面白いね笑ら",
+     "lang": "<|ja|>"
+    },
+    "ja06": {
+     "text": "音声が途切れていますか聞こえますか",
+     "lang": "<|ja|>"
+    },
+    "ja07": {
+     "text": "翻訳ツールを使って話しています",
+     "lang": "<|ja|>"
+    },
+    "ja08": {
+     "text": "ブルキットは楽しいです",
+     "lang": "<|ja|>"
+    },
+    "ja09": {
+     "text": "カタカナの半角も混ぜてみる",
+     "lang": "<|ja|>"
+    },
+    "ja10": {
+     "text": "ありがとうと言いたかっただけです",
+     "lang": "<|ja|>"
+    },
+    "ja11": {
+     "text": "位ついの部屋に集合してください",
+     "lang": "<|ja|>"
+    },
+    "noise": {
+     "text": "그",
+     "lang": "<|ko|>"
+    },
+    "short": {
+     "text": "<|Speech|>",
+     "lang": "<|ja|>"
+    },
+    "silence": {
+     "text": "그",
+     "lang": "<|ko|>"
+    },
+    "tone": {
+     "text": "",
+     "lang": "<|en|>"
+    }
+   },
+   "forced-noitn": {
+    "en00": {
+     "text": "hello how are you today",
+     "lang": "<|en|>"
+    },
+    "en01": {
+     "text": "i can't believe it's already october",
+     "lang": "<|en|>"
+    },
+    "en02": {
+     "text": "we're going to the store do you need anything",
+     "lang": "<|en|>"
+    },
+    "en03": {
+     "text": "the meeting starts at 330 pm so don't be late",
+     "lang": "<|en|>"
+    },
+    "en04": {
+     "text": "she said it's fine but i'm not sure",
+     "lang": "<|en|>"
+    },
+    "en05": {
+     "text": "let's meet at the station in front of the big clock",
+     "lang": "<|en|>"
+    },
+    "en06": {
+     "text": "this world is so beautiful at night",
+     "lang": "<|en|>"
+    },
+    "en07": {
+     "text": "i've been playing vr chat for about two years now",
+     "lang": "<|en|>"
+    },
+    "en08": {
+     "text": "could you speak a little more slowly please",
+     "lang": "<|en|>"
+    },
+    "en09": {
+     "text": "thanks for the help i really appreciate it",
+     "lang": "<|en|>"
+    },
+    "en10": {
+     "text": "wait what did you just say",
+     "lang": "<|en|>"
+    },
+    "en11": {
+     "text": "he's got three cats and two dogs",
+     "lang": "<|en|>"
+    },
+    "ja00": {
+     "text": "こんにちは今日はとてもいい天気ですね",
+     "lang": "<|ja|>"
+    },
+    "ja01": {
+     "text": "このワールド夜景がすごく綺麗",
+     "lang": "<|ja|>"
+    },
+    "ja02": {
+     "text": "ちょっと待ってマイクの調子が悪いみたい",
+     "lang": "<|ja|>"
+    },
+    "ja03": {
+     "text": "明日の夜9時にまた集まりましょう",
+     "lang": "<|ja|>"
+    },
+    "ja04": {
+     "text": "はじめまして日本から来ましたよろしくお願いします",
+     "lang": "<|ja|>"
+    },
+    "ja05": {
+     "text": "それ本当に面白いね笑ら",
+     "lang": "<|ja|>"
+    },
+    "ja06": {
+     "text": "音声が途切れていますか聞こえますか",
+     "lang": "<|ja|>"
+    },
+    "ja07": {
+     "text": "翻訳ツールを使って話しています",
+     "lang": "<|ja|>"
+    },
+    "ja08": {
+     "text": "ブルキットは楽しいです",
+     "lang": "<|ja|>"
+    },
+    "ja09": {
+     "text": "カタカナの半角も混ぜてみる",
+     "lang": "<|ja|>"
+    },
+    "ja10": {
+     "text": "ありがとうと言いたかっただけです",
+     "lang": "<|ja|>"
+    },
+    "ja11": {
+     "text": "位ついの部屋に集合してください",
+     "lang": "<|ja|>"
+    },
+    "noise": {
+     "text": "そ",
+     "lang": "<|ja|>"
+    },
+    "short": {
+     "text": "",
+     "lang": "<|ja|>"
+    },
+    "silence": {
+     "text": "こ",
+     "lang": "<|ja|>"
+    },
+    "tone": {
+     "text": "",
+     "lang": "<|ja|>"
+    }
+   }
+  },
+  "model.onnx": {
+   "auto-itn": {
+    "en00": {
+     "text": "Hello, how are you today?",
+     "lang": "<|en|>"
+    },
+    "en01": {
+     "text": "I can't believe it's already October.",
+     "lang": "<|en|>"
+    },
+    "en02": {
+     "text": "We're going to the store. do you need anything?",
+     "lang": "<|en|>"
+    },
+    "en03": {
+     "text": "The meeting starts at 330 pm, so don't be late.",
+     "lang": "<|en|>"
+    },
+    "en04": {
+     "text": "She said it's fine, but I'm not sure.",
+     "lang": "<|en|>"
+    },
+    "en05": {
+     "text": "Let's meet at the station in front of the big clock.",
+     "lang": "<|en|>"
+    },
+    "en06": {
+     "text": "This world is so beautiful at night.",
+     "lang": "<|en|>"
+    },
+    "en07": {
+     "text": "I've been playing VR chatt for about two years now.",
+     "lang": "<|en|>"
+    },
+    "en08": {
+     "text": "Could you speak a little more slowly, please?",
+     "lang": "<|en|>"
+    },
+    "en09": {
+     "text": "Thanks for the help, I really appreciate it.",
+     "lang": "<|en|>"
+    },
+    "en10": {
+     "text": "Wait, what did you just say?",
+     "lang": "<|en|>"
+    },
+    "en11": {
+     "text": "He's got three cats and two dogs.",
+     "lang": "<|en|>"
+    },
+    "ja00": {
+     "text": "こんにちは、今日はとてもいい 天気ですね。",
+     "lang": "<|ja|>"
+    },
+    "ja01": {
+     "text": "この ワールド 夜景 が すごく 綺麗。",
+     "lang": "<|ja|>"
+    },
+    "ja02": {
+     "text": "ちょっと 待 って マイク の 調子 が 悪い みたい。",
+     "lang": "<|ja|>"
+    },
+    "ja03": {
+     "text": "明日 の 夜 9時 に また 集まり ましょう。",
+     "lang": "<|ja|>"
+    },
+    "ja04": {
+     "text": "はじめまして 日本 から 来 ま した よろし くお 願い し ます。",
+     "lang": "<|ja|>"
+    },
+    "ja05": {
+     "text": "それ、本 当に 面白 いね 笑ら。",
+     "lang": "<|ja|>"
+    },
+    "ja06": {
+     "text": "音声 が 途切れ てい ま すか 聞こえ ま すか？",
+     "lang": "<|ja|>"
+    },
+    "ja07": {
+     "text": "翻訳 ツール を 使 って 話し ています。",
+     "lang": "<|ja|>"
+    },
+    "ja08": {
+     "text": "ブルキット は 楽しい です。",
+     "lang": "<|ja|>"
+    },
+    "ja09": {
+     "text": "カタカナ の 半角 も 混ぜ て みる。",
+     "lang": "<|ja|>"
+    },
+    "ja10": {
+     "text": "ありがとうと 言 い たかっ た だけ です。",
+     "lang": "<|ja|>"
+    },
+    "ja11": {
+     "text": "1 つい の 部屋 に 集合 して ください。",
+     "lang": "<|ja|>"
+    },
+    "noise": {
+     "text": "그.",
+     "lang": "<|ko|>"
+    },
+    "short": {
+     "text": "？",
+     "lang": "<|ja|>"
+    },
+    "silence": {
+     "text": "그.",
+     "lang": "<|ko|>"
+    },
+    "tone": {
+     "text": "I.",
+     "lang": "<|en|>"
+    }
+   },
+   "forced-itn": {
+    "en00": {
+     "text": "Hello, how are you today?",
+     "lang": "<|en|>"
+    },
+    "en01": {
+     "text": "I can't believe it's already October.",
+     "lang": "<|en|>"
+    },
+    "en02": {
+     "text": "We're going to the store, do you need anything?",
+     "lang": "<|en|>"
+    },
+    "en03": {
+     "text": "The meeting starts at 330 pm, so don't be late.",
+     "lang": "<|en|>"
+    },
+    "en04": {
+     "text": "She said it's fine, but I'm not sure.",
+     "lang": "<|en|>"
+    },
+    "en05": {
+     "text": "Let's meet at the station in front of the big clock.",
+     "lang": "<|en|>"
+    },
+    "en06": {
+     "text": "This world is so beautiful at night.",
+     "lang": "<|en|>"
+    },
+    "en07": {
+     "text": "I've been playing VR chatt for about two years now.",
+     "lang": "<|en|>"
+    },
+    "en08": {
+     "text": "Could you speak a little more slowly, please?",
+     "lang": "<|en|>"
+    },
+    "en09": {
+     "text": "Thanks for the help, I really appreciate it.",
+     "lang": "<|en|>"
+    },
+    "en10": {
+     "text": "Wait, what did you just say?",
+     "lang": "<|en|>"
+    },
+    "en11": {
+     "text": "He's got three cats and two dogs.",
+     "lang": "<|en|>"
+    },
+    "ja00": {
+     "text": "こんにちは、今日は とてもいい 天気ですね。",
+     "lang": "<|ja|>"
+    },
+    "ja01": {
+     "text": "この ワールド 夜景 が すごく 綺麗。",
+     "lang": "<|ja|>"
+    },
+    "ja02": {
+     "text": "ちょっと 待 って マイク の 調子 が 悪い みたい。",
+     "lang": "<|ja|>"
+    },
+    "ja03": {
+     "text": "明日 の 夜 9 時 に また 集まり ましょう。",
+     "lang": "<|ja|>"
+    },
+    "ja04": {
+     "text": "はじめまして 日本 から 来 ま した よろし くお 願い し ます。",
+     "lang": "<|ja|>"
+    },
+    "ja05": {
+     "text": "それ 本 当に 面白 いね 笑ら。",
+     "lang": "<|ja|>"
+    },
+    "ja06": {
+     "text": "音声 が 途切れ てい ま すか 聞こえ ま すか？",
+     "lang": "<|ja|>"
+    },
+    "ja07": {
+     "text": "翻訳 ツール を 使 って 話し ています。",
+     "lang": "<|ja|>"
+    },
+    "ja08": {
+     "text": "ブルキット は 楽しい です。",
+     "lang": "<|ja|>"
+    },
+    "ja09": {
+     "text": "カタカナ の 半角 も 混ぜ て みる。",
+     "lang": "<|ja|>"
+    },
+    "ja10": {
+     "text": "ありがとうと 言 い たかっ た だけ です。",
+     "lang": "<|ja|>"
+    },
+    "ja11": {
+     "text": "1 つい の 部屋 に 集合 して ください。",
+     "lang": "<|ja|>"
+    },
+    "noise": {
+     "text": "こ。",
+     "lang": "<|ja|>"
+    },
+    "short": {
+     "text": "？",
+     "lang": "<|ja|>"
+    },
+    "silence": {
+     "text": "こ。",
+     "lang": "<|ja|>"
+    },
+    "tone": {
+     "text": "こ。",
+     "lang": "<|ja|>"
+    }
+   },
+   "auto-noitn": {
+    "en00": {
+     "text": "hello how are you today",
+     "lang": "<|en|>"
+    },
+    "en01": {
+     "text": "i can't believe it's already october",
+     "lang": "<|en|>"
+    },
+    "en02": {
+     "text": "we're going to the store do you need anything",
+     "lang": "<|en|>"
+    },
+    "en03": {
+     "text": "the meeting starts at 330 pm so don't be late",
+     "lang": "<|en|>"
+    },
+    "en04": {
+     "text": "she said it's fine but i'm not sure",
+     "lang": "<|en|>"
+    },
+    "en05": {
+     "text": "let's meet at the station in front of the big clock",
+     "lang": "<|en|>"
+    },
+    "en06": {
+     "text": "this world is so beautiful at night",
+     "lang": "<|en|>"
+    },
+    "en07": {
+     "text": "i've been playing vr chat for about two years now",
+     "lang": "<|en|>"
+    },
+    "en08": {
+     "text": "could you speak a little more slowly please",
+     "lang": "<|en|>"
+    },
+    "en09": {
+     "text": "thanks for the help i really appreciate it",
+     "lang": "<|en|>"
+    },
+    "en10": {
+     "text": "wait what did you just say",
+     "lang": "<|en|>"
+    },
+    "en11": {
+     "text": "he's got three cats and two dogs",
+     "lang": "<|en|>"
+    },
+    "ja00": {
+     "text": "こんにちは今日はとてもいい天気ですね",
+     "lang": "<|ja|>"
+    },
+    "ja01": {
+     "text": "このワールド夜景がすごく綺麗",
+     "lang": "<|ja|>"
+    },
+    "ja02": {
+     "text": "ちょっと待ってマイクの調子が悪いみたい",
+     "lang": "<|ja|>"
+    },
+    "ja03": {
+     "text": "明日の夜9時にまた集まりましょう",
+     "lang": "<|ja|>"
+    },
+    "ja04": {
+     "text": "はじめまして日本から来ましたよろしくお願いします",
+     "lang": "<|ja|>"
+    },
+    "ja05": {
+     "text": "それ本当に面白いね笑ら",
+     "lang": "<|ja|>"
+    },
+    "ja06": {
+     "text": "音声が途切れていますか聞こえますか",
+     "lang": "<|ja|>"
+    },
+    "ja07": {
+     "text": "翻訳ツールを使って話しています",
+     "lang": "<|ja|>"
+    },
+    "ja08": {
+     "text": "ブルキットは楽しいです",
+     "lang": "<|ja|>"
+    },
+    "ja09": {
+     "text": "カタカナの半角も混ぜてみる",
+     "lang": "<|ja|>"
+    },
+    "ja10": {
+     "text": "ありがとうと言いたかっただけです",
+     "lang": "<|ja|>"
+    },
+    "ja11": {
+     "text": "1ついの部屋に集合してください",
+     "lang": "<|ja|>"
+    },
+    "noise": {
+     "text": "그",
+     "lang": "<|ko|>"
+    },
+    "short": {
+     "text": "<|Speech|>",
+     "lang": "<|ja|>"
+    },
+    "silence": {
+     "text": "그",
+     "lang": "<|ko|>"
+    },
+    "tone": {
+     "text": "",
+     "lang": "<|en|>"
+    }
+   },
+   "forced-noitn": {
+    "en00": {
+     "text": "hello how are you today",
+     "lang": "<|en|>"
+    },
+    "en01": {
+     "text": "i can't believe it's already october",
+     "lang": "<|en|>"
+    },
+    "en02": {
+     "text": "we're going to the store do you need anything",
+     "lang": "<|en|>"
+    },
+    "en03": {
+     "text": "the meeting starts at 330 pm so don't be late",
+     "lang": "<|en|>"
+    },
+    "en04": {
+     "text": "she said it's fine but i'm not sure",
+     "lang": "<|en|>"
+    },
+    "en05": {
+     "text": "let's meet at the station in front of the big clock",
+     "lang": "<|en|>"
+    },
+    "en06": {
+     "text": "this world is so beautiful at night",
+     "lang": "<|en|>"
+    },
+    "en07": {
+     "text": "i've been playing vr chat for about two years now",
+     "lang": "<|en|>"
+    },
+    "en08": {
+     "text": "could you speak a little more slowly please",
+     "lang": "<|en|>"
+    },
+    "en09": {
+     "text": "thanks for the help i really appreciate it",
+     "lang": "<|en|>"
+    },
+    "en10": {
+     "text": "wait what did you just say",
+     "lang": "<|en|>"
+    },
+    "en11": {
+     "text": "he's got three cats and two dogs",
+     "lang": "<|en|>"
+    },
+    "ja00": {
+     "text": "こんにちは今日はとてもいい天気ですね",
+     "lang": "<|ja|>"
+    },
+    "ja01": {
+     "text": "このワールド夜景がすごく綺麗",
+     "lang": "<|ja|>"
+    },
+    "ja02": {
+     "text": "ちょっと待ってマイクの調子が悪いみたい",
+     "lang": "<|ja|>"
+    },
+    "ja03": {
+     "text": "明日の夜9時にまた集まりましょう",
+     "lang": "<|ja|>"
+    },
+    "ja04": {
+     "text": "はじめまして日本から来ましたよろしくお願いします",
+     "lang": "<|ja|>"
+    },
+    "ja05": {
+     "text": "それ本当に面白いね笑ら",
+     "lang": "<|ja|>"
+    },
+    "ja06": {
+     "text": "音声が途切れていますか聞こえますか",
+     "lang": "<|ja|>"
+    },
+    "ja07": {
+     "text": "翻訳ツールを使って話しています",
+     "lang": "<|ja|>"
+    },
+    "ja08": {
+     "text": "ブルキットは楽しいです",
+     "lang": "<|ja|>"
+    },
+    "ja09": {
+     "text": "カタカナの半角も混ぜてみる",
+     "lang": "<|ja|>"
+    },
+    "ja10": {
+     "text": "ありがとうと言いたかっただけです",
+     "lang": "<|ja|>"
+    },
+    "ja11": {
+     "text": "1ついの部屋に集合してください",
+     "lang": "<|ja|>"
+    },
+    "noise": {
+     "text": "そ",
+     "lang": "<|ja|>"
+    },
+    "short": {
+     "text": "<|Speech|>",
+     "lang": "<|ja|>"
+    },
+    "silence": {
+     "text": "こ",
+     "lang": "<|ja|>"
+    },
+    "tone": {
+     "text": "",
+     "lang": "<|ja|>"
+    }
+   }
+  }
+ },
+ "ort-1.30.0": {
+  "model.int8.onnx": {
+   "auto-itn": {
+    "en00": {
+     "text": "Hello, how are you today?",
+     "lang": "<|en|>"
+    },
+    "en01": {
+     "text": "I can't believe it's already October.",
+     "lang": "<|en|>"
+    },
+    "en02": {
+     "text": "We're going to the store. do you need anything?",
+     "lang": "<|en|>"
+    },
+    "en03": {
+     "text": "The meeting starts at 330 pm, so don't be late.",
+     "lang": "<|en|>"
+    },
+    "en04": {
+     "text": "She said it's fine, but I'm not sure.",
+     "lang": "<|en|>"
+    },
+    "en05": {
+     "text": "Let's meet at the station in front of the big clock.",
+     "lang": "<|en|>"
+    },
+    "en06": {
+     "text": "This world is so beautiful at night.",
+     "lang": "<|en|>"
+    },
+    "en07": {
+     "text": "I've been playing VR chat for about two years now.",
+     "lang": "<|en|>"
+    },
+    "en08": {
+     "text": "Could you speak a little more slowly, please?",
+     "lang": "<|en|>"
+    },
+    "en09": {
+     "text": "Thanks for the help, I really appreciate it.",
+     "lang": "<|en|>"
+    },
+    "en10": {
+     "text": "Wait, what did you just say?",
+     "lang": "<|en|>"
+    },
+    "en11": {
+     "text": "He's got three cats and two dogs.",
+     "lang": "<|en|>"
+    },
+    "ja00": {
+     "text": "こんにちは、今日はとてもいい 天気 ですね。",
+     "lang": "<|ja|>"
+    },
+    "ja01": {
+     "text": "この ワールド 夜景 が すごく 綺麗。",
+     "lang": "<|ja|>"
+    },
+    "ja02": {
+     "text": "ちょっと 待 って マイク の 調子 が 悪い みたい。",
+     "lang": "<|ja|>"
+    },
+    "ja03": {
+     "text": "明日 の 夜 9時 に また 集まり ましょう。",
+     "lang": "<|ja|>"
+    },
+    "ja04": {
+     "text": "はめまして 日本 から 来 ま した よろし くお 願い し ます。",
+     "lang": "<|ja|>"
+    },
+    "ja05": {
+     "text": "それ、本 当に 面白 いね 笑ら。",
+     "lang": "<|ja|>"
+    },
+    "ja06": {
+     "text": "音声 が 途切れ てい ま すか 聞こえ ま すか？",
+     "lang": "<|ja|>"
+    },
+    "ja07": {
+     "text": "翻訳 ツール を 使 って 話し て、います。",
+     "lang": "<|ja|>"
+    },
+    "ja08": {
+     "text": "ブルキット は 楽しい です。",
+     "lang": "<|ja|>"
+    },
+    "ja09": {
+     "text": "カタカナ の 半角 も 混ぜ て みる。",
+     "lang": "<|ja|>"
+    },
+    "ja10": {
+     "text": "ありがとうと 言 いたかっ た だけ です。",
+     "lang": "<|ja|>"
+    },
+    "ja11": {
+     "text": "位 つい の 部屋 に 集合 して ください。",
+     "lang": "<|ja|>"
+    },
+    "noise": {
+     "text": "그.",
+     "lang": "<|ko|>"
+    },
+    "short": {
+     "text": "？",
+     "lang": "<|ja|>"
+    },
+    "silence": {
+     "text": "그.",
+     "lang": "<|ko|>"
+    },
+    "tone": {
+     "text": "I.",
+     "lang": "<|en|>"
+    }
+   },
+   "forced-itn": {
+    "en00": {
+     "text": "Hello, how are you today?",
+     "lang": "<|en|>"
+    },
+    "en01": {
+     "text": "I can't believe it's already October.",
+     "lang": "<|en|>"
+    },
+    "en02": {
+     "text": "We're going to the store, do you need anything?",
+     "lang": "<|en|>"
+    },
+    "en03": {
+     "text": "The meeting starts at 330 pm, so don't be late.",
+     "lang": "<|en|>"
+    },
+    "en04": {
+     "text": "She said it's fine, but I'm not sure.",
+     "lang": "<|en|>"
+    },
+    "en05": {
+     "text": "Let's meet at the station in front of the big clock.",
+     "lang": "<|en|>"
+    },
+    "en06": {
+     "text": "This world is so beautiful at night.",
+     "lang": "<|en|>"
+    },
+    "en07": {
+     "text": "I've been playing VR chatt for about two years now.",
+     "lang": "<|en|>"
+    },
+    "en08": {
+     "text": "Could you speak a little more slowly, please?",
+     "lang": "<|en|>"
+    },
+    "en09": {
+     "text": "Thanks for the help, I really appreciate it.",
+     "lang": "<|en|>"
+    },
+    "en10": {
+     "text": "Wait, what did you just say?",
+     "lang": "<|en|>"
+    },
+    "en11": {
+     "text": "He's got three cats and two dogs.",
+     "lang": "<|en|>"
+    },
+    "ja00": {
+     "text": "こんにちは、今日は とてもいい 天気 ですね。",
+     "lang": "<|ja|>"
+    },
+    "ja01": {
+     "text": "この ワールド 夜景 が すごく 綺麗。",
+     "lang": "<|ja|>"
+    },
+    "ja02": {
+     "text": "ちょっと 待 って マイク の 調子 が 悪い みたい。",
+     "lang": "<|ja|>"
+    },
+    "ja03": {
+     "text": "明日 の 夜 9 時 に また 集まり ましょう。",
+     "lang": "<|ja|>"
+    },
+    "ja04": {
+     "text": "はめまして 日本 から 来 ま した よろし くお 願い し ます。",
+     "lang": "<|ja|>"
+    },
+    "ja05": {
+     "text": "それ 本 当に 面白 いね 笑ら。",
+     "lang": "<|ja|>"
+    },
+    "ja06": {
+     "text": "音声 が 途切れ ていま すか 聞こえ ま すか？",
+     "lang": "<|ja|>"
+    },
+    "ja07": {
+     "text": "翻訳 ツール を 使 って 話し ています。",
+     "lang": "<|ja|>"
+    },
+    "ja08": {
+     "text": "ブルキット は 楽しい です。",
+     "lang": "<|ja|>"
+    },
+    "ja09": {
+     "text": "カタカナ の 半角 も 混ぜ て みる。",
+     "lang": "<|ja|>"
+    },
+    "ja10": {
+     "text": "ありがとうと 言 いたかっ た だけ です。",
+     "lang": "<|ja|>"
+    },
+    "ja11": {
+     "text": "位 つい の 部屋 に 集合 して ください。",
+     "lang": "<|ja|>"
+    },
+    "noise": {
+     "text": "こ。",
+     "lang": "<|ja|>"
+    },
+    "short": {
+     "text": "？",
+     "lang": "<|ja|>"
+    },
+    "silence": {
+     "text": "。",
+     "lang": "<|ja|>"
+    },
+    "tone": {
+     "text": "そ。",
+     "lang": "<|ja|>"
+    }
+   },
+   "auto-noitn": {
+    "en00": {
+     "text": "hello how are you today",
+     "lang": "<|en|>"
+    },
+    "en01": {
+     "text": "i can't believe it's already october",
+     "lang": "<|en|>"
+    },
+    "en02": {
+     "text": "we're going to the store do you need anything",
+     "lang": "<|en|>"
+    },
+    "en03": {
+     "text": "the meeting starts at 330 pm so don't be late",
+     "lang": "<|en|>"
+    },
+    "en04": {
+     "text": "she said it's fine but i'm not sure",
+     "lang": "<|en|>"
+    },
+    "en05": {
+     "text": "let's meet at the station in front of the big clock",
+     "lang": "<|en|>"
+    },
+    "en06": {
+     "text": "this world is so beautiful at night",
+     "lang": "<|en|>"
+    },
+    "en07": {
+     "text": "i've been playing vr chat for about two years now",
+     "lang": "<|en|>"
+    },
+    "en08": {
+     "text": "could you speak a little more slowly please",
+     "lang": "<|en|>"
+    },
+    "en09": {
+     "text": "thanks for the help i really appreciate it",
+     "lang": "<|en|>"
+    },
+    "en10": {
+     "text": "wait what did you just say",
+     "lang": "<|en|>"
+    },
+    "en11": {
+     "text": "he's got three cats and two dogs",
+     "lang": "<|en|>"
+    },
+    "ja00": {
+     "text": "こんにちは今日はとてもいい天気ですね",
+     "lang": "<|ja|>"
+    },
+    "ja01": {
+     "text": "このワールド夜景がすごく綺麗",
+     "lang": "<|ja|>"
+    },
+    "ja02": {
+     "text": "ちょっと待ってマイクの調子が悪いみたい",
+     "lang": "<|ja|>"
+    },
+    "ja03": {
+     "text": "明日の夜9時にまた集まりましょう",
+     "lang": "<|ja|>"
+    },
+    "ja04": {
+     "text": "はじめまして日本から来ましたよろしくお願いします",
+     "lang": "<|ja|>"
+    },
+    "ja05": {
+     "text": "それ本当に面白いね笑ら",
+     "lang": "<|ja|>"
+    },
+    "ja06": {
+     "text": "音声が途切れていますか聞こえますか",
+     "lang": "<|ja|>"
+    },
+    "ja07": {
+     "text": "翻訳ツールを使って話しています",
+     "lang": "<|ja|>"
+    },
+    "ja08": {
+     "text": "ブルキットは楽しいです",
+     "lang": "<|ja|>"
+    },
+    "ja09": {
+     "text": "カタカナの半角も混ぜてみる",
+     "lang": "<|ja|>"
+    },
+    "ja10": {
+     "text": "ありがとうと言いたかっただけです",
+     "lang": "<|ja|>"
+    },
+    "ja11": {
+     "text": "1ついの部屋に集合してください",
+     "lang": "<|ja|>"
+    },
+    "noise": {
+     "text": "그",
+     "lang": "<|ko|>"
+    },
+    "short": {
+     "text": "",
+     "lang": "<|ja|>"
+    },
+    "silence": {
+     "text": "그",
+     "lang": "<|ko|>"
+    },
+    "tone": {
+     "text": "",
+     "lang": "<|en|>"
+    }
+   },
+   "forced-noitn": {
+    "en00": {
+     "text": "hello how are you today",
+     "lang": "<|en|>"
+    },
+    "en01": {
+     "text": "i can't believe it's already october",
+     "lang": "<|en|>"
+    },
+    "en02": {
+     "text": "we're going to the store do you need anything",
+     "lang": "<|en|>"
+    },
+    "en03": {
+     "text": "the meeting starts at 330 pm so don't be late",
+     "lang": "<|en|>"
+    },
+    "en04": {
+     "text": "she said it's fine but i'm not sure",
+     "lang": "<|en|>"
+    },
+    "en05": {
+     "text": "let's meet at the station in front of the big clock",
+     "lang": "<|en|>"
+    },
+    "en06": {
+     "text": "this world is so beautiful at night",
+     "lang": "<|en|>"
+    },
+    "en07": {
+     "text": "i've been playing vr chat for about two years now",
+     "lang": "<|en|>"
+    },
+    "en08": {
+     "text": "could you speak a little more slowly please",
+     "lang": "<|en|>"
+    },
+    "en09": {
+     "text": "thanks for the help i really appreciate it",
+     "lang": "<|en|>"
+    },
+    "en10": {
+     "text": "wait what did you just say",
+     "lang": "<|en|>"
+    },
+    "en11": {
+     "text": "he's got three cats and two dogs",
+     "lang": "<|en|>"
+    },
+    "ja00": {
+     "text": "こんにちは今日はとてもいい天気ですね",
+     "lang": "<|ja|>"
+    },
+    "ja01": {
+     "text": "このワールド夜景がすごく綺麗",
+     "lang": "<|ja|>"
+    },
+    "ja02": {
+     "text": "ちょっと待ってマイクの調子が悪いみたい",
+     "lang": "<|ja|>"
+    },
+    "ja03": {
+     "text": "明日の夜9時にまた集まりましょう",
+     "lang": "<|ja|>"
+    },
+    "ja04": {
+     "text": "はじめまして日本から来ましたよろしくお願いします",
+     "lang": "<|ja|>"
+    },
+    "ja05": {
+     "text": "それ本当に面白いね笑ら",
+     "lang": "<|ja|>"
+    },
+    "ja06": {
+     "text": "音声が途切れていますか聞こえますか",
+     "lang": "<|ja|>"
+    },
+    "ja07": {
+     "text": "翻訳ツールを使って話しています",
+     "lang": "<|ja|>"
+    },
+    "ja08": {
+     "text": "ブルキットは楽しいです",
+     "lang": "<|ja|>"
+    },
+    "ja09": {
+     "text": "カタカナの半角も混ぜてみる",
+     "lang": "<|ja|>"
+    },
+    "ja10": {
+     "text": "ありがとうと言いたかっただけです",
+     "lang": "<|ja|>"
+    },
+    "ja11": {
+     "text": "1つの部屋に集合してください",
+     "lang": "<|ja|>"
+    },
+    "noise": {
+     "text": "そ",
+     "lang": "<|ja|>"
+    },
+    "short": {
+     "text": "",
+     "lang": "<|ja|>"
+    },
+    "silence": {
+     "text": "",
+     "lang": "<|ja|>"
+    },
+    "tone": {
+     "text": "",
+     "lang": "<|ja|>"
+    }
+   }
+  }
+ }
+}

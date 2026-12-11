@@ -1,0 +1,20 @@
+[package]
+name = "vrct-onnx-asr"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+publish = false
+description = "Speech recognition with ONNX models on onnxruntime: RNN-T transducers (Kanaria) and SenseVoice, each as its reference runs it"
+
+[dependencies]
+anyhow = "1"
+# the same pinned rc and dynamically loaded onnxruntime as vrct-ocr, whose init_ort loads it
+ort = { version = "=2.0.0-rc.13", default-features = false, features = ["std", "load-dynamic"] }
+rustfft = "6"
+serde_json = "1"
+vrct-ocr = { path = "../vrct-ocr" }
+
+[dev-dependencies]
+hound = "3"
+# the reference JSON is read back to the last bit
+serde_json = { version = "1", features = ["float_roundtrip"] }

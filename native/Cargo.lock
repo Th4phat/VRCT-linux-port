@@ -4153,6 +4153,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "vrct-onnx-asr"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "hound",
+ "ort",
+ "rustfft",
+ "serde_json",
+ "vrct-ocr",
+]
+
+[[package]]
 name = "vrct-openvr"
 version = "0.1.0"
 dependencies = [

@@ -2,11 +2,13 @@
 # PoC は外す。
 [workspace]
 resolver = "2"
-members = ["xtask", "vrct-contract", "vrct-audio", "vrct-graphics", "vrct-ct2", "vrct-whisper", "vrct-ocr", "vrct-openvr", "vrct-overlay", "vrct-translator-engines", "vrct-ime", "vrct-backend", "vrct-amd-check"]
+members = ["xtask", "vrct-contract", "vrct-audio", "vrct-graphics", "vrct-ct2", "vrct-whisper", "vrct-ocr",
+    "vrct-onnx-asr", "vrct-openvr", "vrct-overlay", "vrct-translator-engines", "vrct-ime", "vrct-backend", "vrct-amd-check"]
 # Commands without -p / --workspace: every member but the Windows-only vrct-amd-check, so they also
 # work on Linux (build it with -p vrct-amd-check; on Linux --workspace needs --exclude vrct-amd-check).
 # A new member goes in both lists.
-default-members = ["xtask", "vrct-contract", "vrct-audio", "vrct-graphics", "vrct-ct2", "vrct-whisper", "vrct-ocr", "vrct-openvr", "vrct-overlay", "vrct-translator-engines", "vrct-ime", "vrct-backend"]
+default-members = ["xtask", "vrct-contract", "vrct-audio", "vrct-graphics", "vrct-ct2", "vrct-whisper", "vrct-ocr",
+    "vrct-onnx-asr", "vrct-openvr", "vrct-overlay", "vrct-translator-engines", "vrct-ime", "vrct-backend"]
 exclude = ["poc-oscquery"]
 
 [workspace.package]
