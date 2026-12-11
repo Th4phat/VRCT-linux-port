@@ -121,6 +121,22 @@
    "user_action_required": true
   },
   {
+   "code": "TRANSLATION_MODEL_UNSUPPORTED",
+   "has_metadata": true,
+   "category": "translation",
+   "message": "VRCT cannot run this translation model. It runs GGUF translation models in the PLaMo 3 Translate format only (a chat_template.jinja with <|plamo: tags).",
+   "severity": "error",
+   "user_action_required": true
+  },
+  {
+   "code": "TRANSLATION_MODEL_LOAD_FAILED",
+   "has_metadata": true,
+   "category": "translation",
+   "message": "The translation model could not be started, so translation is off.",
+   "severity": "error",
+   "user_action_required": true
+  },
+  {
    "code": "TRANSCRIPTION_VRAM_MIC",
    "has_metadata": true,
    "category": "transcription",

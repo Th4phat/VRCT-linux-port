@@ -66,6 +66,8 @@ export const _useBackendErrorHandling = () => {
         updateSelectedOpenAICompatibleModel,
 
         updateSelectedOllamaModel,
+
+        updateSelectedCTranslate2WeightType,
     } = useTranslation();
 
     const { updateEnableVrcMicMuteSync } = useOthers();
@@ -126,6 +128,16 @@ export const _useBackendErrorHandling = () => {
                 return;
             case "TRANSLATION_DISABLED_VRAM":
                 updateTranslationStatus(data);
+                showNotification_Error(message, { category_id: error_code });
+                return;
+            case "TRANSLATION_MODEL_LOAD_FAILED":
+                // an llm model (llama.cpp's server) did not start: translation stays off
+                updateTranslationStatus(data);
+                showNotification_Error(message, { category_id: error_code });
+                return;
+            case "TRANSLATION_MODEL_UNSUPPORTED":
+                // the llm model was not selected: the selection stays as it was
+                updateSelectedCTranslate2WeightType(data);
                 showNotification_Error(message, { category_id: error_code });
                 return;
 

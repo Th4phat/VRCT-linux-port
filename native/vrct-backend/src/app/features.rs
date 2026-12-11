@@ -652,9 +652,13 @@ fn whisper_loads(path: &std::path::Path) -> bool {
     vrct_whisper::WhisperModel::new(path, "cpu", 0, "int8").is_ok()
 }
 
-/// checkCTranslate2Weight: the verified marker, else whether it loads on the CPU
+/// checkCTranslate2Weight: the verified marker, else whether it loads on the CPU; an llm model (a
+/// local translation model too, Family::setting) is checked as speech.cpp's are
 pub fn ctranslate2_weight_ok(app: &App, weight_type: &str) -> bool {
-    let Ok(m) = weights::ctranslate2_model(weight_type) else { return false };
+    let Some(m) = weights::model(weight_type).filter(|m| m.family.setting() == "ctranslate2") else { return false };
+    if m.family == weights::Family::Llm {
+        return speech_model_ok(app, m);
+    }
     weights::check(&m.dir(&app.config.env().path_local), &|p| weights::local_files_ok(m, p) && ct2_loads(p))
 }
 
@@ -680,12 +684,8 @@ pub fn speech_model_ok(app: &App, m: &weights::CatalogModel) -> bool {
     weights::check(&m.dir(&app.config.env().path_local), &|p| weights::local_files_ok(m, p) && weights::speech_loads(m, p))
 }
 
-/// Installed: SELECTABLE_<KIND>_WEIGHT_TYPE_DICT; a family that does not run yet (Family::runs) has
-/// none, its files are checked as speech.cpp's are (each at its size, a .gguf starting with "GGUF")
+/// Installed: SELECTABLE_<KIND>_WEIGHT_TYPE_DICT
 fn installed(app: &App, m: &weights::CatalogModel) -> bool {
-    if !m.family.runs() {
-        return speech_model_ok(app, m);
-    }
     app.config.get(&format!("SELECTABLE_{}_WEIGHT_TYPE_DICT", m.family.setting().to_uppercase()))[&m.id] == json!(true)
 }
 
@@ -808,10 +808,8 @@ pub fn download_weight(app: &App, kind: &'static str, weight_type: &str, wait: b
                     _ => speech_model_ok(&app, m),
                 };
                 if ok {
-                    if m.family.runs() {
-                        let dict = format!("SELECTABLE_{}_WEIGHT_TYPE_DICT", m.family.setting().to_uppercase());
-                        app.config.put_item(&dict, &m.id, json!(true));
-                    }
+                    let dict = format!("SELECTABLE_{}_WEIGHT_TYPE_DICT", m.family.setting().to_uppercase());
+                    app.config.put_item(&dict, &m.id, json!(true));
                     let _ = app.run(200, &format!("downloaded_{kind}_weight"), json!(m.id));
                 } else {
                     // the catalog's files that do not load
@@ -895,9 +893,6 @@ fn folder_usage(dir: &std::path::Path) -> (u64, bool) {
 /// The model is the one its family's setting selects; a speech.cpp model is in use while
 /// SPEECH_LANGUAGE_MODELS names it for a language
 fn in_use(app: &App, m: &weights::CatalogModel) -> bool {
-    if !m.family.runs() {
-        return false;
-    }
     if m.family == weights::Family::Speech {
         return app.config.get("SPEECH_LANGUAGE_MODELS").as_object().is_some_and(|t| t.values().any(|v| *v == m.id));
     }
@@ -942,9 +937,7 @@ pub fn delete_model(app: &App, data: Data) -> Result<Reply> {
         let dir = m.dir(&app.config.env().path_local);
         let removed = if dir.exists() { std::fs::remove_dir_all(&dir) } else { Ok(()) };
         // part of it may be gone: not installed either way
-        if m.family.runs() {
-            app.config.put_item(&format!("SELECTABLE_{upper}_WEIGHT_TYPE_DICT"), &m.id, json!(false));
-        }
+        app.config.put_item(&format!("SELECTABLE_{upper}_WEIGHT_TYPE_DICT"), &m.id, json!(false));
         if let Err(e) = removed {
             logs::error("delete weight", &format!("{}: {e}", dir.display()));
             return Ok(errors::error_response("WEIGHT_DELETE_FAILED", data, Some(json!({"error": e.to_string()})), None));

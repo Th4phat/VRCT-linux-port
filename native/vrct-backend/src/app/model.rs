@@ -37,6 +37,11 @@ impl Resources {
     pub fn speech_exe(&self) -> PathBuf {
         self.dir.join("speech").join(if cfg!(windows) { "speech.exe" } else { "speech" })
     }
+
+    /// The bundled llama.cpp server beside its libraries (fetch-native stages only its Linux build)
+    pub fn llama_exe(&self) -> PathBuf {
+        self.dir.join("llama").join(if cfg!(windows) { "llama-server.exe" } else { "llama-server" })
+    }
 }
 
 pub struct Model {

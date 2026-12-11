@@ -67,7 +67,7 @@ export const ui_configs = {
 };
 
 export const translator_status = [
-    { id: "CTranslate2", label: `AI\nCTranslate2`, is_available: false, is_default: true },
+    { id: "CTranslate2", label: `AI\nCTranslate2 / LLM`, is_available: false, is_default: true },
     { id: "Google", label: "Google", is_available: false },
     { id: "Bing", label: "Bing", is_available: false },
     { id: "Papago", label: "Papago", is_available: false },

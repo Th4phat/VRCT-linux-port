@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getInstalledModelBytes, getModelStatus, localRecognitionModels, parseLanguages, reconcileWeights, splitModelRows } from "./modelInventory.js";
+import { getInstalledModelBytes, getModelStatus, localRecognitionModels, localTranslationModels, parseLanguages, reconcileWeights, splitModelRows } from "./modelInventory.js";
 
 test("inventory retains live progress until the worker is idle and preserves pending deletes", () => {
     const weight = { id: "base", progress: 76, awaiting_idle: true, is_deleting: true };
@@ -62,6 +62,13 @@ test("the ONNX speech models are offered with Whisper's, and only they turn the 
     const ids = selected => localRecognitionModels(whisper, transducer, sensevoice, selected);
     assert.deepEqual(ids("base").weights.map(w => w.id), ["base", "kanaria", "sensevoice-small"]);
     assert.deepEqual(["base", "kanaria", "sensevoice-small", undefined].map(id => ids(id).onnx), [false, true, true, false]);
+});
+
+test("the llm models are offered with CTranslate2's, and only they hide the compute device", () => {
+    const [ct2, llm] = [["nllb-200-distilled-600M-ct2-int8"], ["plamo-3-translate-q4km"]].map(ids => ids.map(id => ({ id })));
+    const models = selected => localTranslationModels(ct2, llm, selected);
+    assert.deepEqual(models("x").weights.map(w => w.id), ["nllb-200-distilled-600M-ct2-int8", "plamo-3-translate-q4km"]);
+    assert.deepEqual(["nllb-200-distilled-600M-ct2-int8", "plamo-3-translate-q4km", undefined].map(id => models(id).llm), [false, true, false]);
 });
 
 test("the languages field is split on commas, Japanese ones too, blanks dropped", () => {

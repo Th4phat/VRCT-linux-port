@@ -16,14 +16,13 @@ only PyTorch or safetensors weights is refused.
 | `speech`     | A GGUF model that speech.cpp runs                        | `speech`      | yes          |
 | `transducer` | An ONNX RNN-T transducer (encoder, decoder, joiner)      | `transducer`  | yes          |
 | `sensevoice` | SenseVoice in ONNX format                                | `sensevoice`  | yes          |
-| `llm`        | A GGUF language model for llama.cpp (translation)        | `llm`         | not yet      |
-
-A model of a family that does not run yet can be added, downloaded and deleted, but it is not
-offered in any model selector.
+| `llm`        | A GGUF translation model for llama.cpp's server          | `llm`         | yes (PLaMo 3 Translate format, Linux) |
 
 `transducer` and `sensevoice` models are offered in the same selector as the Whisper models
 (Transcription tab, engine "Whisper / ONNX", "Speech Recognition Model"); see
-[ONNX speech models](#onnx-speech-models).
+[ONNX speech models](#onnx-speech-models). `llm` models are offered in the same selector as the
+CTranslate2 models (Translation tab, "Local Translation Model"); see
+[Translation LLMs (GGUF)](#translation-llms-gguf).
 
 ## Add a model from Hugging Face
 
@@ -143,6 +142,64 @@ The entry the Models page writes (it keeps the repository's small files too):
 }
 ```
 
+## Translation LLMs (GGUF)
+
+An `llm` model is a GGUF file that VRCT runs with llama.cpp's server, which it bundles on Linux
+(`_internal/llama/`). Select it on the Translation tab under "Local Translation Model", like an
+NLLB model; the translation engine is "CTranslate2 / LLM". VRCT uses it the next time translation
+is turned on (closing the settings does this when translation was on), and the choice is kept over
+a restart. Tested on Linux; on Windows VRCT does not include the server and refuses the selection.
+
+- VRCT speaks one prompt format: PLaMo 3 Translate's. A model is accepted only when the
+  `chat_template.jinja` downloaded with it has PLaMo's tags (`<|plamo:`). Any other `llm` model is
+  refused when you select it, with a message that names the supported format. One generic chat
+  prompt for other models was tested and not kept: its output changed a lot with the wording of
+  the prompt.
+- The server runs on the CPU (4 threads, a 4096-token context, one request at a time), whatever
+  the compute device setting says, so the Translation tab hides that setting while an `llm` model
+  is selected. Each message is translated on its own, with no earlier messages as context.
+- The languages are PLaMo 3 Translate's 53 (the table `plamo` in
+  `data/translation_settings/languages/languages.yml`), not the entry's `languages`. A language it
+  does not have is handled as for any CTranslate2 model: the language falls back to one it has.
+- VRCT starts the server when translation is turned on and waits until it answers (at most 60 s).
+  If it does not start (the file is missing or damaged, the server is missing), translation stays
+  off and a message gives the server's own error. Its output is in
+  `logs/llama_server_<id>.log`.
+- If the server stops, the next message starts it again, once; after that the message is not
+  translated and the translation error appears. Selecting another model while translation is off,
+  turning translation on with another model, or closing VRCT stops the server and frees its
+  memory. Switching to a cloud translation engine keeps it running, as a CTranslate2 model stays
+  loaded, because the local model is the fallback when the cloud engine fails.
+
+### Example: PLaMo 3 Translate
+
+[pfnet/plamo-3-translate-0.8b-GGUF](https://huggingface.co/pfnet/plamo-3-translate-0.8b-GGUF) is
+PLaMo 3 Translate 0.8B in GGUF format. Add it on the Models page, choose the kind "Translation
+(LLM, GGUF)" and the file `plamo-3-translate-0.8b-Q4_K_M.gguf` (547 MiB). The language list is
+filled in from the repository's tags. On the CPU (4 threads) of the PC it was tested on, it uses about
+790 MB of memory and translates a chat message in about 0.2 s.
+
+Its license is the PLaMo Community License: personal and non-commercial use is free, commercial
+use needs registration with Preferred Networks (PFN), and you must read the license yourself before
+you use the model. VRCT does not include the model; you download it from PFN's repository.
+
+The entry the Models page writes (the `languages` list is shortened here):
+
+```json
+{
+  "id": "plamo-3-translate-0.8b-q4km",
+  "family": "llm",
+  "license": "other",
+  "repo": "pfnet/plamo-3-translate-0.8b-GGUF",
+  "revision": "437115d67f543bcf630eac1cdc0735f8cdee4b2e",
+  "files": [
+    {"path": "plamo-3-translate-0.8b-Q4_K_M.gguf", "size": 573126848, "sha256": "70891ec70dc7ab4205745a38307867c2881b99239f20327927633abfe4bc9ec6"},
+    {"path": "chat_template.jinja", "size": 15609, "sha256": "ad7eb87b161c6792be070d777a9f9da50c9e57a77e1fa5cca3a24b91b6bdb9e9"}
+  ],
+  "languages": ["Arabic", "Azerbaijani", "Bulgarian", "Japanese", "English", "Chinese Simplified"]
+}
+```
+
 ## The catalog file (advanced)
 
 You can also write `model_catalog.user.json` yourself. VRCT reads it when it starts and after the
@@ -199,7 +256,8 @@ Each entry in `models` has these fields:
     and `nllb-200-3.3B-ct2-int8`. Use one of the same family as your model.
   - `speech`, `transducer`, `sensevoice` and `llm`: a list of the languages the model recognizes
     (or translates), by their names in `data/transcription_languages.json` (for example
-    `"Japanese"`, `"English"`).
+    `"Japanese"`, `"English"`). An `llm` model needs the list, but VRCT translates with the
+    `plamo` table in `languages.yml` (see [Translation LLMs (GGUF)](#translation-llms-gguf)).
 - `tokenizer` (`m2m100` and `nllb` only): `{"repo": ..., "revision": ..., "files": [...]}`, the
   tokenizer repository. `repo` is always required, because it names the tokenizer folder.
   `revision` is required for a downloaded model and not used for a local one. The files must

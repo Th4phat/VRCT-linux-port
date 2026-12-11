@@ -631,8 +631,8 @@ export const SETTINGS_ARRAY = [
         logics_template_id: "weight_download_status",
         base_endpoint_name: "speech_weight",
     },
-    // ONNX speech models (selected with Whisper's, WHISPER_WEIGHT_TYPE) and the llm models VRCT
-    // downloads but does not run yet (only the Models page reads those).
+    // ONNX speech models (selected with Whisper's, WHISPER_WEIGHT_TYPE) and the llm models (selected
+    // with CTranslate2's, CTRANSLATE2_WEIGHT_TYPE).
     {
         Category: "Transcription",
         Base_Name: "TransducerWeightTypeStatus",

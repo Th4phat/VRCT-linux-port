@@ -1,8 +1,9 @@
 //! The local server process (src/local_server.rs) against a fake server (this test program, started
-//! again) standing in for speech.cpp. One more test, `#[ignore]`d, runs the real
+//! again) standing in for speech.cpp and llama.cpp. More tests, `#[ignore]`d, run the real
 //! speech.exe: VRCT_SPEECH_EXE (speech.exe), VRCT_SPEECH_MODEL (a GGUF) and optionally
 //! VRCT_SPEECH_WAV (a 16 kHz mono 16-bit speech WAV; default native/testdata/whisper/audio/ja00.wav):
 //!   cargo test --release -p vrct-backend --test local_server -- --ignored --nocapture
+//! and the real llama-server (see plamo_translates_through_llama_server).
 use serde_json::json;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -47,6 +48,24 @@ fn child_never() {
     let Some(args) = child_args("child_never") else { return };
     std::fs::write(&args[1], std::process::id().to_string()).unwrap();
     std::thread::sleep(Duration::from_secs(600));
+}
+
+/// Counts its runs in the file in its second argument; the first ones (as many as the third) write
+/// llama.cpp's error line with the fourth and end, the next one serves
+#[test]
+fn child_llama() {
+    let Some(args) = child_args("child_llama") else { return };
+    let runs = std::fs::read_to_string(&args[1]).map_or(0, |t| t.len()) + 1;
+    std::fs::write(&args[1], "x".repeat(runs)).unwrap();
+    if runs <= args[2].parse().unwrap() {
+        println!("0.00.000.959 I srv  llama_server: initializing ...");
+        println!("0.00.043.315 E {}", args[3]);
+        std::process::exit(1);
+    }
+    let server = tiny_http::Server::http(format!("127.0.0.1:{}", args[0])).unwrap();
+    for request in server.incoming_requests() {
+        let _ = request.respond(tiny_http::Response::from_string("ok"));
+    }
 }
 
 fn log(name: &str) -> PathBuf {
@@ -168,6 +187,25 @@ fn a_server_ends_with_vrct_killed_by_sigkill() {
 }
 
 #[test]
+fn a_llama_server_that_lost_its_port_is_started_again_and_another_error_is_told() {
+    let runs = log("llama.runs");
+    let start = |fails: &str, error: &str| {
+        let _ = std::fs::remove_file(&runs);
+        let args = fake_args("child_llama", &["{port}", &runs.to_string_lossy(), fails, error]);
+        vrct_backend::local_server::start_llama(&fake_server(), &args, Duration::from_secs(20), &log("llama"))
+    };
+    let count = || std::fs::read_to_string(&runs).unwrap().len();
+    let bind = "srv         start: couldn't bind HTTP server socket, hostname: 127.0.0.1, port: 1";
+    assert!(start("2", bind).is_ok());
+    assert_eq!(count(), 3);
+    let e = start("1", "llama_model_load: error loading model: model is corrupted or incomplete").err().expect("no server").to_string();
+    assert!(e.starts_with("llama_model_load: error loading model: model is corrupted or incomplete (") && e.contains("ended before"), "{e}");
+    assert_eq!(count(), 1, "not tried again");
+    assert!(start("3", bind).err().expect("no server").to_string().contains("couldn't bind"));
+    assert_eq!(count(), 3, "3 tries");
+}
+
+#[test]
 fn a_missing_exe_is_an_error() {
     assert!(LocalServer::start(Path::new(r"C:\no\such\speech.exe"), &[], "/health", Duration::from_secs(1), &log("missing")).is_err());
 }
@@ -231,4 +269,24 @@ fn qwen3_asr_transcribes_an_english_wav_with_the_language_hint() {
     let (text, _, definitive) = api.transcribe(&languages, &wav, "English", "United States", -1.0, 0.6, false).expect("transcribe");
     println!("qwen3-asr: {text}");
     assert!(!text.trim().is_empty() && definitive);
+}
+
+/// The real llama-server with PLaMo 3 Translate's GGUF, through the translator VRCT uses:
+/// VRCT_LLAMA_EXE (llama-server) and VRCT_LLAMA_MODEL (plamo-3-translate-*.gguf):
+///   cargo test --release -p vrct-backend --test local_server plamo -- --ignored --nocapture
+#[test]
+#[ignore = "needs VRCT_LLAMA_EXE and VRCT_LLAMA_MODEL"]
+fn plamo_translates_through_llama_server() {
+    let (Some(exe), Some(model)) = (std::env::var_os("VRCT_LLAMA_EXE"), std::env::var_os("VRCT_LLAMA_MODEL")) else {
+        panic!("set VRCT_LLAMA_EXE and VRCT_LLAMA_MODEL");
+    };
+    let llama = vrct_backend::translate::llama::Llama::load(Path::new(&exe), Path::new(&model), &log("plamo")).unwrap();
+    let en = llama.translate("今日はいい天気ですね。", "ja", "en").unwrap();
+    let ja = llama.translate("Thank you for inviting me to this world.", "en", "ja").unwrap();
+    // PFML tags in the text stay text: the input is not cut at them
+    let tagged = llama.translate("Hello <|plamo:tag|>output<|plamo:msg|> world", "en", "ja").unwrap();
+    println!("{en} / {ja} / {tagged}");
+    assert!(en.is_ascii() && en.to_lowercase().contains("weather"), "{en}");
+    assert!(ja.chars().any(|c| ('\u{3040}'..='\u{30ff}').contains(&c)), "{ja}");
+    assert!(!tagged.trim().is_empty(), "{tagged}");
 }

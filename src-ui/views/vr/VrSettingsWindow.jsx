@@ -6,7 +6,7 @@ import { useIsOpenedConfigPage, useIsOscAvailable, useVolume } from "@logics_com
 import { useAppearance, useDevice, useOcr, useOthers, useTranscription, useTranslation, useVr } from "@logics_configs";
 import { useStore_MicVolume, useStore_SelectableFontFamilyList, useStore_SpeakerVolume } from "@store";
 import { ui_configs } from "@ui_configs";
-import { localRecognitionModels } from "@logics_configs/config_page_setter/modelInventory";
+import { localRecognitionModels, localTranslationModels } from "@logics_configs/config_page_setter/modelInventory";
 
 import HmdSvg from "@images/mui_head_mounted_device.svg?react";
 import ConfigurationSvg from "@images/configuration.svg?react";
@@ -286,7 +286,8 @@ const TranscriptionSettings = ({ t, openPicker }) => {
 const TranslationSettings = ({ t, openPicker }) => {
     const tl = useTranslation();
     // CTranslate2 はダウンロード済みのモデルだけ選べる (ダウンロードはデスクトップで行う)
-    const weights = (tl.currentCTranslate2WeightTypeStatus.data ?? [])
+    const weights = localTranslationModels(tl.currentCTranslate2WeightTypeStatus.data ?? [], tl.currentLlmWeightTypeStatus.data ?? [],
+        tl.currentSelectedCTranslate2WeightType.data).weights
         .filter(w => w.is_downloaded)
         // a custom model (model_catalog.user.json) has no capacity
         .map(w => ({ id: w.id, label: w.capacity ? `${w.id} (${w.capacity})` : w.id }));

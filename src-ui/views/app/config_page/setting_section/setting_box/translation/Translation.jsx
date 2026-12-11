@@ -23,6 +23,7 @@ import {
 } from "../_components";
 
 import { ComputeDevice } from "../_components/compute_device/ComputeDevice";
+import { localTranslationModels } from "@logics_configs/config_page_setter/modelInventory";
 
 import {
     deepl_auth_key_url,
@@ -44,13 +45,21 @@ export const Translation = () => {
     );
 };
 
+// The local translation models: CTranslate2's and the llm ones added on the Models tab
+const useLocalTranslationModels = () => {
+    const { currentCTranslate2WeightTypeStatus, currentLlmWeightTypeStatus, currentSelectedCTranslate2WeightType } = useTranslation();
+    return localTranslationModels(currentCTranslate2WeightTypeStatus.data, currentLlmWeightTypeStatus.data, currentSelectedCTranslate2WeightType.data);
+};
+
 const AITranslation_Container = () => {
     const { t } = useI18n();
+    const { llm } = useLocalTranslationModels();
     return (
         <div>
             <SectionLabelComponent label={t("config_page.translation.section_label_ai_translation")} />
             <CTranslate2WeightType_Box />
-            <TranslationComputeDevice_Box />
+            {/* CTranslate2's own: an llm model runs on the CPU */}
+            {!llm && <TranslationComputeDevice_Box />}
         </div>
     );
 };
@@ -104,14 +113,15 @@ const TranslationServices_Container = () => {
 
 const CTranslate2WeightType_Box = () => {
     const { t } = useI18n();
-    const { currentCTranslate2WeightTypeStatus, currentSelectedCTranslate2WeightType, setSelectedCTranslate2WeightType } = useTranslation();
+    const { currentSelectedCTranslate2WeightType, setSelectedCTranslate2WeightType } = useTranslation();
+    const { weights } = useLocalTranslationModels();
 
     return (
         <ModelSelectorContainer
             label={t("config_page.translation.ctranslate2_weight_type.label")}
             desc={t("config_page.translation.ctranslate2_weight_type.desc")}
             dropdown_id="ctranslate2_weight_type"
-            weights={currentCTranslate2WeightTypeStatus.data}
+            weights={weights}
             selected={currentSelectedCTranslate2WeightType}
             selectFunction={setSelectedCTranslate2WeightType}
         />

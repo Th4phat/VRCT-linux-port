@@ -1,5 +1,5 @@
-//! A local HTTP server VRCT starts and owns as a child process (speech.cpp's `serve`; llama.cpp's
-//! server later): a free port on 127.0.0.1, started without a window, put in a Windows job object
+//! A local HTTP server VRCT starts and owns as a child process (speech.cpp's `serve`, llama.cpp's
+//! server): a free port on 127.0.0.1, started without a window, put in a Windows job object
 //! so that it dies with VRCT whatever way VRCT ends, and waited for until its health URL answers 200.
 //! Linux: the child gets SIGKILL when VRCT ends in any way, a kill included (PR_SET_PDEATHSIG; see `Spawner`).
 use anyhow::{anyhow, bail, Context, Result};
@@ -28,6 +28,10 @@ const POLL_INTERVAL: Duration = Duration::from_millis(100);
 const ASK_TIMEOUT: Duration = Duration::from_secs(2);
 /// A GPU's first run compiles its kernels
 const SPEECH_READY_TIMEOUT: Duration = Duration::from_secs(120);
+/// llama.cpp's server on the CPU: PLaMo 3 Translate 0.8B is ready in about 2 s; this leaves room for a slow disk
+const LLAMA_READY_TIMEOUT: Duration = Duration::from_secs(60);
+/// Starts of llama.cpp's server that lost its port to another process before it could bind it
+const BIND_TRIES: usize = 3;
 
 pub struct LocalServer {
     child: Child,
@@ -220,4 +224,43 @@ pub fn start_speech_server(exe: &Path, model: &Path, device: &str, log: &Path) -
     let args = ["serve".to_string(), model.to_string_lossy().into_owned(), "--port".into(), "{port}".into(), "--device".into(),
                 device.into(), "--threads".into(), "4".into()];
     LocalServer::start(exe, &args, "/health", SPEECH_READY_TIMEOUT, log).map_err(|e| anyhow!("speech.cpp server: {e:#}"))
+}
+
+/// The first error line llama.cpp wrote to `log` past `offset` ("<time> E <text>": the text)
+fn llama_error(log: &Path, offset: u64) -> Option<String> {
+    let text = std::fs::read(log).ok()?;
+    let text = String::from_utf8_lossy(text.get(offset as usize..)?).into_owned();
+    text.lines().find_map(|line| match line.splitn(3, ' ').collect::<Vec<_>>()[..] {
+        [_, "E", error] => Some(error.trim().to_string()),
+        _ => None,
+    })
+}
+
+/// LocalServer::start of a llama.cpp server (`args`), started again when another process took its port
+/// first (its log says "couldn't bind"); the error of a failed start carries the server's first error line
+pub fn start_llama(exe: &Path, args: &[String], ready_timeout: Duration, log: &Path) -> Result<LocalServer> {
+    let mut tries = 0;
+    loop {
+        tries += 1;
+        let offset = std::fs::metadata(log).map_or(0, |m| m.len());
+        let e = match LocalServer::start(exe, args, "/health", ready_timeout, log) {
+            Ok(server) => return Ok(server),
+            Err(e) => e,
+        };
+        match llama_error(log, offset) {
+            Some(reason) if reason.contains("couldn't bind") && tries < BIND_TRIES => continue,
+            Some(reason) => bail!("{reason} ({e:#})"),
+            None => return Err(e),
+        }
+    }
+}
+
+/// llama.cpp's server with the GGUF `model` on the CPU on a free port, ready to answer /v1/completions
+pub fn start_llama_server(exe: &Path, model: &Path, log: &Path) -> Result<LocalServer> {
+    // measured with PLaMo 3 Translate 0.8B Q4_K_M: --no-repack 787 MB instead of 1041 MB; -cram 0 (no
+    // prompt cache in RAM) gives the same answer to the same text every time. ponytail: 4 threads as
+    // speech.cpp's; the GPU (Vulkan) is not offered yet
+    let args = ["-m", &model.to_string_lossy(), "--host", "127.0.0.1", "--port", "{port}", "-c", "4096", "-np", "1", "-t", "4",
+                "-cram", "0", "--no-repack", "--device", "none", "--no-webui"].map(String::from);
+    start_llama(exe, &args, LLAMA_READY_TIMEOUT, log).map_err(|e| anyhow!("llama.cpp server: {e:#}"))
 }

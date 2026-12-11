@@ -20,13 +20,14 @@ export const Models = () => {
     useRefreshModelListOnOpen();
     const rowProps = { catalog, list, cancel, remove, removeCustom };
     // Families listed only when there are some: the ONNX speech models, selected with Whisper's (the
-    // Transcription tab), and the llm models VRCT downloads but does not run yet (nothing selected).
+    // Transcription tab), and the llm models, selected with CTranslate2's (the Translation tab).
     const added = [
         ["transducer_models", whisper.currentTransducerWeightTypeStatus.data, whisper.pendingTransducerWeightTypeStatus,
             whisper.downloadTransducerWeightTypeStatus, whisper.currentSelectedWhisperWeightType],
         ["sensevoice_models", whisper.currentSenseVoiceWeightTypeStatus.data, whisper.pendingSenseVoiceWeightTypeStatus,
             whisper.downloadSenseVoiceWeightTypeStatus, whisper.currentSelectedWhisperWeightType],
-        ["llm_models", translation.currentLlmWeightTypeStatus.data, translation.pendingLlmWeightTypeStatus, translation.downloadLlmWeightTypeStatus, noSelection],
+        ["llm_models", translation.currentLlmWeightTypeStatus.data, translation.pendingLlmWeightTypeStatus, translation.downloadLlmWeightTypeStatus,
+            translation.currentSelectedCTranslate2WeightType],
     ];
 
     return (

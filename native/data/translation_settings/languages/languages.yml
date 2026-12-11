@@ -589,6 +589,64 @@ CTranslate2:
   nllb-200-distilled-600M-ct2-int8:
     source: *nllb_langs
     target: *nllb_langs
+  # an llm model (weights::languages_key): PLaMo 3 Translate's 53 languages and codes (its model card);
+  # Filipino is the card's Tagalog
+  plamo:
+    source: &plamo3_langs
+      Japanese: ja
+      English: en
+      Chinese Simplified: zh-hans
+      Chinese Traditional: zh-hant
+      Korean: ko
+      Arabic: ar
+      Azerbaijani: az
+      Belarusian: be
+      Bulgarian: bg
+      Bengali: bn
+      Catalan: ca
+      Cebuano: ceb
+      German: de
+      Spanish: es
+      Estonian: et
+      Basque: eu
+      Persian: fa
+      French: fr
+      Gujarati: gu
+      Hebrew: he
+      Hindi: hi
+      Croatian: hr
+      Hungarian: hu
+      Armenian: hy
+      Indonesian: id
+      Italian: it
+      Javanese: jv
+      Georgian: ka
+      Kazakh: kk
+      Khmer: km
+      Lithuanian: lt
+      Latvian: lv
+      Malayalam: ml
+      Marathi: mr
+      Malay: ms
+      Burmese: my
+      Nepali: ne
+      Dutch: nl
+      Punjabi: pa
+      Polish: pl
+      Russian: ru
+      Sinhala: si
+      Slovak: sk
+      Slovenian: sl
+      Serbian: sr
+      Swahili: sw
+      Tamil: ta
+      Telugu: te
+      Thai: th
+      Filipino: tl
+      Urdu: ur
+      Uzbek: uz
+      Vietnamese: vi
+    target: *plamo3_langs
 
 Plamo_API:
   source: &plamo_langs

@@ -20,9 +20,9 @@ export const reconcileWeights = (weights, rows) => {
 };
 
 // Rows carry family: whisper / speech (speech.cpp) / m2m100 and nllb (CTranslate2), transducer and
-// sensevoice (ONNX, selected with Whisper's, see localRecognitionModels), llm (downloaded only, no
-// selector reads it yet). Each family keeps its rows: its downloads report to its own status. Unknown
-// families are ignored.
+// sensevoice (ONNX, selected with Whisper's, see localRecognitionModels), llm (GGUF on llama.cpp's
+// server, selected with CTranslate2's, see localTranslationModels). Each family keeps its rows: its
+// downloads report to its own status. Unknown families are ignored.
 export const splitModelRows = rows => ({
     whisper: rows.filter(row => row.family === "whisper"),
     speech: rows.filter(row => row.family === "speech"),
@@ -39,6 +39,11 @@ export const localRecognitionModels = (whisper, transducer, sensevoice, selected
     const onnx = [...transducer, ...sensevoice];
     return { weights: [...whisper, ...onnx], onnx: onnx.some(weight => weight.id === selectedId) };
 };
+
+// The local translation models one selector offers (CTRANSLATE2_WEIGHT_TYPE): CTranslate2's, then the
+// llm ones. llm: the selected one is an llm model, which runs on the CPU (the compute device does not apply).
+export const localTranslationModels = (ctranslate2, llm, selectedId) =>
+    ({ weights: [...ctranslate2, ...llm], llm: llm.some(weight => weight.id === selectedId) });
 
 // "a, b ,c" -> ["a", "b", "c"]: the languages field of the add form
 export const parseLanguages = text => text.split(/[,、，]/).map(name => name.trim()).filter(Boolean);

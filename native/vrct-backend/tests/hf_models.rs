@@ -260,7 +260,7 @@ fn an_added_model_is_selectable_at_once_a_failed_add_changes_nothing_and_a_remov
     assert_eq!(config.get("SELECTABLE_WHISPER_WEIGHT_TYPE_DICT")["tiny.en-custom"], false);
 
     // the new families: added and downloadable; the ONNX transducer selectable as the local
-    // recognition model (Whisper's list), the llm in no selectable list
+    // recognition model (Whisper's list), the llm as the local translation model (CTranslate2's)
     let kanaria = json!({"repo": "Parakeet-Inc/kanaria", "revision": "f3a3e7d8d36931e281bebc41764d705b64895339", "kind": "transducer",
                          "option": "onnx/v1_0/encoder.q8.onnx", "id": "kanaria-q8", "languages": ["Japanese"]});
     assert_eq!(add(&http, HF, &root, &kanaria).unwrap(), ("kanaria-q8".into(), "transducer"));
@@ -272,12 +272,14 @@ fn an_added_model_is_selectable_at_once_a_failed_add_changes_nothing_and_a_remov
     let asr = weights::speech_model("asr-ja").unwrap();
     assert_eq!((asr.speech_name.as_deref(), asr.takes_language), (Some("Asr-ja"), false));
     config.refresh_models();
-    assert!(weights::model("kanaria-q8").unwrap().family.runs());
+    assert_eq!(weights::model("kanaria-q8").unwrap().family.setting(), "whisper");
     config.set("WHISPER_WEIGHT_TYPE", json!("kanaria-q8")).unwrap();
     assert_eq!(config.get("SELECTABLE_WHISPER_WEIGHT_TYPE_DICT")["kanaria-q8"], false);
     let id = "plamo-3-translate-q4km";
-    assert!(!weights::model(id).unwrap().family.runs());
-    assert!(["WHISPER", "CTRANSLATE2", "SPEECH"].iter().all(|k| !config.get(&format!("SELECTABLE_{k}_WEIGHT_TYPE_LIST")).to_string().contains(id)));
+    // its languages are PLaMo 3 Translate's (languages.yml), not its entry's
+    assert_eq!(weights::languages_key(id), "plamo");
+    config.set("CTRANSLATE2_WEIGHT_TYPE", json!(id)).unwrap();
+    assert_eq!(config.get("SELECTABLE_CTRANSLATE2_WEIGHT_TYPE_DICT")[id], false);
     let saved: Value = serde_json::from_str(&std::fs::read_to_string(&user).unwrap()).unwrap();
     assert_eq!(saved["models"].as_array().unwrap().len(), 4);
 

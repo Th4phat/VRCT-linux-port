@@ -218,8 +218,8 @@ config_page:
                 OpenAICompatible: "OpenAI Compatible"
 
         ctranslate2_weight_type:
-            label: "CTranslate2 Model"
-            desc: "You can choose the translation model when using the CTranslate2 translation engine."
+            label: "Local Translation Model"
+            desc: "You can choose the translation model of the \"CTranslate2 / LLM\" translation engine.\nLLM models (GGUF) added in the Models tab are listed too. VRCT runs only those in the PLaMo 3 Translate format, on the CPU with llama.cpp (Linux only)."
             small: "Basic Model ({{capacity}})"
             large: "High Accuracy Model ({{capacity}})"
         translation_compute_device:
@@ -432,7 +432,7 @@ config_page:
         llm_models: "Translation models (LLM, GGUF)"
         add:
             label: "Add a model from Hugging Face"
-            desc: "Enter a repository ID (org/name) or its URL. VRCT shows what it found and the download size before anything large is downloaded. VRCT runs Whisper and M2M100/NLLB models in CTranslate2 format, speech.cpp GGUF models, and ONNX speech models (transducers such as Kanaria, and SenseVoice). It does not convert models: a repository with only PyTorch or safetensors weights is refused."
+            desc: "Enter a repository ID (org/name) or its URL. VRCT shows what it found and the download size before anything large is downloaded. VRCT runs Whisper and M2M100/NLLB models in CTranslate2 format, speech.cpp GGUF models, ONNX speech models (transducers such as Kanaria, and SenseVoice), and GGUF translation models in the PLaMo 3 Translate format (llama.cpp, Linux only). It does not convert models: a repository with only PyTorch or safetensors weights is refused."
             repo: "Hugging Face repository ID or URL"
             inspect: "Check"
             inspecting: "Checking the repository..."
@@ -864,7 +864,7 @@ vr_panel:
         available: "Available engines"
         unavailable: "Unavailable engines"
         unavailable_hint: "Unavailable for these languages or current settings. Check the required setup on your PC."
-        same_reason: "Only CTranslate2 is available when your language matches a recipient language. This also applies to different countries."
+        same_reason: "Only CTranslate2 / LLM is available when your language matches a recipient language. This also applies to different countries."
         full: "3 / 3 selected · Choose a row to change"
         busy_hint: "Please stay on this screen while changes are applied."
         success: "Changes applied"

@@ -8,10 +8,11 @@ use super::{current, overlay, App};
 use crate::ipc::{self, Reply};
 use crate::logs;
 use crate::translate::ctranslate2::Ct2Translator;
+use crate::translate::llama::{self, Llama};
 use crate::translate::llm::HistoryItem;
 use crate::translate::Translation;
 use crate::translit;
-use anyhow::{anyhow, Result};
+use anyhow::{anyhow, bail, Context, Result};
 use serde_json::{json, Map, Value};
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
@@ -99,8 +100,28 @@ pub fn add_history(app: &App, source: &str, text: &str) {
 
 // ------------------------------------------------------------------------------ translation
 
-/// changeTranslatorCTranslate2Model: the selected weight on the selected device
+/// The selected local translation model is an llm one (on llama.cpp's server)
+fn llm_selected(app: &App) -> Option<&'static crate::weights::CatalogModel> {
+    crate::weights::model(&app.config.get_str("CTRANSLATE2_WEIGHT_TYPE")).filter(|m| m.family == crate::weights::Family::Llm)
+}
+
+/// changeTranslatorCTranslate2Model: the selected weight on the selected device; an llm model on
+/// llama.cpp's server (CPU), the one before it stopped first
 pub fn load_ctranslate2(app: &App) -> Result<()> {
+    if let Some(m) = llm_selected(app) {
+        let root = &app.config.env().path_local;
+        let dir = m.dir(root);
+        let mut translator = app.model.translator.write().unwrap();
+        translator.ctranslate2 = None;
+        translator.llama = None;
+        if !llama::is_plamo(&dir) {
+            bail!("{}: not in the PLaMo 3 Translate format (no chat_template.jinja with <|plamo: tags)", m.id);
+        }
+        let log = root.join("logs").join(format!("llama_server_{}.log", m.id));
+        translator.llama = Some(Llama::load(&app.model.resources.llama_exe(), &dir.join(&m.weights.files[0].path), &log)
+            .with_context(|| m.id.clone())?);
+        return Ok(());
+    }
     let device = app.config.get("SELECTED_TRANSLATION_COMPUTE_DEVICE");
     let (name, index) = (device["device"].as_str().unwrap_or("cpu").to_string(), device["device_index"].as_i64().unwrap_or(0));
     let mut compute_type = app.config.get_str("SELECTED_TRANSLATION_COMPUTE_TYPE");
@@ -109,6 +130,7 @@ pub fn load_ctranslate2(app: &App) -> Result<()> {
     }
     let mut translator = app.model.translator.write().unwrap();
     translator.ctranslate2 = None;
+    translator.llama = None;
     translator.ctranslate2 = Some(Ct2Translator::load(&app.config.env().path_local, &app.config.get_str("CTRANSLATE2_WEIGHT_TYPE"),
                                                       &name, index as i32, &compute_type)?);
     Ok(())
@@ -151,7 +173,7 @@ fn translate_one(app: &App, engine: &str, source: &str, target: &str, country: &
         result = translator.translate("CTranslate2", &weight_type, source, target, country, message, &[]);
         match &result {
             Translation::Text(_) | Translation::Unsupported => break,
-            Translation::Failed(_) if translator.ctranslate2.is_none() => break,
+            Translation::Failed(_) if !translator.local_loaded() => break,
             Translation::Failed(_) => {}
         }
         drop(translator);
@@ -409,12 +431,13 @@ fn vram_error(error: &anyhow::Error) -> Option<String> {
     (text.contains("CUDA out of memory") || text.contains("CUBLAS_STATUS_ALLOC_FAILED")).then_some(text)
 }
 
-/// setEnableTranslation: the CTranslate2 model loads first when none is loaded or its settings changed
+/// setEnableTranslation: the CTranslate2 model loads first when none is loaded or its settings changed;
+/// an llm model that does not start is told (translation stays off)
 pub fn set_enable_translation(app: &App, _: Option<Value>) -> Result<Reply> {
     if app.config.get("ENABLE_TRANSLATION") != json!(false) {
         return current(app, "ENABLE_TRANSLATION");
     }
-    let loaded = app.model.translator.read().unwrap().ctranslate2.is_some();
+    let loaded = app.model.translator.read().unwrap().local_loaded();
     if loaded && !app.model.translator_changed.load(Ordering::SeqCst) {
         app.config.set("ENABLE_TRANSLATION", json!(true))?;
         return current(app, "ENABLE_TRANSLATION");
@@ -429,6 +452,12 @@ pub fn set_enable_translation(app: &App, _: Option<Value>) -> Result<Reply> {
                 ipc::log("VRAM error detected, reverting device setting");
                 // run_mapping has no "error_translation_enable_vram_overflow": this fails as the KeyError did
                 app.run_error("error_translation_enable_vram_overflow", "TRANSLATION_VRAM_ENABLE", json!(message))?;
+            }
+            None if llm_selected(app).is_some() => {
+                logs::error("load llm model", &format!("{e:#}"));
+                let message = format!("{} {e:#}", crate::errors::message("TRANSLATION_MODEL_LOAD_FAILED"));
+                return Ok(crate::errors::error_response("TRANSLATION_MODEL_LOAD_FAILED", json!(false),
+                                                         Some(json!({"error": format!("{e:#}")})), Some(message)));
             }
             None => logs::error("load CTranslate2", &format!("{e:#}")),
         },

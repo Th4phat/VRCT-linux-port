@@ -2,6 +2,7 @@
 //! language codes of languages.yml, and translate()'s three outcomes.
 pub mod ctranslate2;
 pub mod deepl;
+pub mod llama;
 pub mod llm;
 
 use crate::net::Http;
@@ -32,6 +33,8 @@ pub struct Translator {
     pub lmstudio_connected: bool,
     pub ollama_connected: bool,
     pub ctranslate2: Option<ctranslate2::Ct2Translator>,
+    /// An llm model selected instead (CTRANSLATE2_WEIGHT_TYPE), on llama.cpp's server
+    pub llama: Option<llama::Llama>,
     /// In the tests: answers every pair the engine knows (engine, target language, message)
     #[cfg(test)]
     pub fake: Option<fn(&str, &str, &str) -> Translation>,
@@ -50,6 +53,7 @@ impl Translator {
             lmstudio_connected: false,
             ollama_connected: false,
             ctranslate2: None,
+            llama: None,
             #[cfg(test)]
             fake: None,
         })
@@ -145,6 +149,11 @@ impl Translator {
         self.llm.get(engine.key())
     }
 
+    /// The engine "CTranslate2" has its model: CTranslate2's or an llm one
+    pub fn local_loaded(&self) -> bool {
+        self.ctranslate2.is_some() || self.llama.is_some()
+    }
+
     /// getLanguageCode: (source code, target code), None when a name is not in the table
     pub fn language_code(&self, translator: &str, weight_type: &str, target_country: &str, source_language: &str,
                          target_language: &str) -> Option<(String, String)> {
@@ -189,9 +198,10 @@ impl Translator {
             },
             "Google" | "Bing" | "Papago" => vrct_translator_engines::translate_text(Some(message), &translator.to_lowercase(),
                 Some(&source), Some(&target), Some(WEB_TRANSLATOR_TIMEOUT_SECONDS)).map_err(anyhow::Error::msg),
-            "CTranslate2" => match &self.ctranslate2 {
-                None => return Translation::Failed("no CTranslate2 model".into()),
-                Some(t) => t.translate(message, &source, &target),
+            "CTranslate2" => match (&self.llama, &self.ctranslate2) {
+                (Some(l), _) => l.translate(message, &source, &target),
+                (None, Some(t)) => t.translate(message, &source, &target),
+                (None, None) => return Translation::Failed("no CTranslate2 model".into()),
             },
             name => match self.llm.get(name) {
                 None => return Translation::Failed(format!("{name} has no client")),
