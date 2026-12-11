@@ -76,6 +76,10 @@ pub struct Transcriber {
     /// The phrase (its `phrase_started`) the last transient failure was counted for: the sends of
     /// one phrase as it grows count once
     failed_phrase: Option<Instant>,
+    /// What Whisper heard for an earlier candidate language of the utterance being sent: (initial
+    /// prompt, text, language probability, detected language). Whisper detects the language itself,
+    /// so the next candidate would run the same model on the same audio for the same answer.
+    whisper_heard: Option<(Option<String>, String, f64, String)>,
 }
 
 /// What a candidate language gave: (text, confidence, no need to try the others)
@@ -101,6 +105,7 @@ impl Transcriber {
             engine,
             speech: None,
             via_speech: None,
+            whisper_heard: None,
             http,
             sample_rate: recorder.sample_rate,
             channels: recorder.channels,
@@ -180,9 +185,13 @@ impl Transcriber {
             Engine::Whisper(model) => {
                 let audio: Vec<f32> = at_16k()?.as_chunks::<2>().0.iter().map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect();
                 let wanted = code("Whisper")?;
+                let initial_prompt = whisper_initial_prompt(hint_words, &wanted);
+                if let Some((_, text, probability, detected)) = self.whisper_heard.as_ref().filter(|h| !force && h.0 == initial_prompt) {
+                    return Ok((text.clone(), *probability, wanted == *detected));
+                }
                 let options = TranscribeOptions {
                     language: force.then(|| wanted.clone()),
-                    initial_prompt: whisper_initial_prompt(hint_words, &wanted),
+                    initial_prompt: initial_prompt.clone(),
                     log_prob_threshold: Some(avg_logprob),
                     no_speech_threshold: Some(no_speech_prob),
                     without_timestamps: true,
@@ -193,7 +202,11 @@ impl Transcriber {
                 let text: String = segments.iter()
                     .filter(|s| !(s.avg_logprob < avg_logprob || f64::from(s.no_speech_prob) > no_speech_prob))
                     .map(|s| s.text.as_str()).collect();
-                Ok((text, f64::from(info.language_probability), force || wanted == info.language))
+                let definitive = force || wanted == info.language;
+                if !force {
+                    self.whisper_heard = Some((initial_prompt, text.clone(), f64::from(info.language_probability), info.language));
+                }
+                Ok((text, f64::from(info.language_probability), definitive))
             }
             Engine::Api(api) => {
                 let wav = audioop::wav(&at_16k()?, 16000, 2);
@@ -228,6 +241,7 @@ impl Transcriber {
             }
             Ok(pcm) => {
                 let force = candidates.len() == 1;
+                self.whisper_heard = None;
                 for (language, country) in candidates {
                     let t = Instant::now();
                     match self.transcribe_one(languages, &pcm, language, country, avg_logprob, no_speech_prob, no_repeat_ngram_size, hint_words, force) {
@@ -452,6 +466,7 @@ mod tests {
             engine: Engine::Google,
             speech: None,
             via_speech: None,
+            whisper_heard: None,
             http: Http::redirected(root).unwrap(),
             sample_rate: 16000,
             channels: 1,
@@ -482,6 +497,44 @@ mod tests {
     fn phrase(t: &mut Transcriber) -> (Result<bool, Failure>, Vec<String>) {
         t.phrase_started = Some(Instant::now());
         send(t, &["Japanese"])
+    }
+
+    /// With several candidate languages Whisper runs once: the later candidates take its answer, which
+    /// is what the model's own next run on the same audio gives. Needs weights/whisper/base under one
+    /// of VRCT_WEIGHTS_ROOTS (';'-separated); skipped, and says so, without.
+    #[test]
+    fn whisper_runs_once_for_the_candidates_of_an_utterance() {
+        let Some(dir) = std::env::var("VRCT_WEIGHTS_ROOTS").ok().and_then(|roots| roots.split(';')
+            .map(|r| std::path::Path::new(r).join("weights/whisper/base")).find(|d| d.join("model.bin").is_file())) else {
+            eprintln!("SKIPPED: no weights/whisper/base in VRCT_WEIGHTS_ROOTS");
+            return;
+        };
+        let wav = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../testdata/whisper/audio/en00.wav")).unwrap();
+        let pcm = &wav[wav.windows(4).position(|w| w == b"data").unwrap() + 8..];
+        let languages = Languages::new(serde_json::json!({"Japanese": {"Japan": {"Whisper": "ja"}},
+                                                          "English": {"United States": {"Whisper": "en"}}}));
+        let japanese = ("Japanese".to_string(), "Japan".to_string());
+        let english = ("English".to_string(), "United States".to_string());
+        let run = |candidates: &[(String, String)]| {
+            let mut t = google("http://127.0.0.1:9");
+            t.engine = Engine::Whisper(load_whisper(&dir, "cpu", 0, "float32").unwrap());
+            t.last_sample = pcm.to_vec();
+            let lines = RefCell::new(vec![]);
+            assert_eq!(t.finalize_and_transcribe(&languages, candidates, -0.8, 0.6, 0, &[], &|l| lines.borrow_mut().push(l)), Ok(true));
+            (t.transcripts[0].text.clone(), lines.into_inner().pop().unwrap())
+        };
+        // English speech, Japanese tried first: not definitive, so English is tried too
+        let (text, line) = run(&[japanese, english.clone()]);
+        eprintln!("{line}");
+        assert!(line.contains("calls=2/2"), "{line}");
+        let ms = |line: &str, language: &str| -> u64 {
+            let at = line.find(&format!("{language}=")).unwrap() + language.len() + 1;
+            line[at..].split("ms").next().unwrap().parse().unwrap()
+        };
+        assert!(ms(&line, "English") * 10 < ms(&line, "Japanese"), "the second candidate ran the model again: {line}");
+        // the same words as English alone (forced to the language Whisper detected above)
+        assert!(!text.is_empty());
+        assert_eq!(text, run(&[english]).0);
     }
 
     #[test]
