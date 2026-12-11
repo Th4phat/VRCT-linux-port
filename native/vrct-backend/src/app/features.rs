@@ -658,10 +658,17 @@ pub fn ctranslate2_weight_ok(app: &App, weight_type: &str) -> bool {
     weights::check(&m.dir(&app.config.env().path_local), &|p| weights::local_files_ok(m, p) && ct2_loads(p))
 }
 
-/// checkWhisperWeight (of a Whisper model of the catalog)
+/// An ONNX speech model (transducer, SenseVoice): its files at their sizes and it loads
+fn onnx_loads(m: &weights::CatalogModel, path: &std::path::Path) -> bool {
+    weights::speech_loads(m, path) && crate::onnx_asr::OnnxAsr::load(m, path, 1).map_err(|e| logs::error("load ONNX model", &format!("{e:#}"))).is_ok()
+}
+
+/// checkWhisperWeight: the local recognition model `weight_type` of the catalog (a Whisper one, or
+/// an ONNX transducer or SenseVoice, Family::setting) is on this PC
 pub fn whisper_weight_ok(app: &App, weight_type: &str) -> bool {
-    let Some(m) = weights::model(weight_type).filter(|m| m.family == weights::Family::Whisper) else { return false };
-    weights::check(&m.dir(&app.config.env().path_local), &|p| weights::local_files_ok(m, p) && whisper_loads(p))
+    let Some(m) = weights::model(weight_type).filter(|m| m.family.setting() == "whisper") else { return false };
+    let loads = |p: &std::path::Path| if m.family == weights::Family::Whisper { whisper_loads(p) } else { onnx_loads(m, p) };
+    weights::check(&m.dir(&app.config.env().path_local), &|p| weights::local_files_ok(m, p) && loads(p))
 }
 
 /// The speech.cpp model `weight_type` of the catalog is on this PC (see weights::speech_loads)
@@ -679,7 +686,7 @@ fn installed(app: &App, m: &weights::CatalogModel) -> bool {
     if !m.family.runs() {
         return speech_model_ok(app, m);
     }
-    app.config.get(&format!("SELECTABLE_{}_WEIGHT_TYPE_DICT", m.family.kind().to_uppercase()))[&m.id] == json!(true)
+    app.config.get(&format!("SELECTABLE_{}_WEIGHT_TYPE_DICT", m.family.setting().to_uppercase()))[&m.id] == json!(true)
 }
 
 /// DownloadCTranslate2 / DownloadWhisper.progressBar's throttle: at 100 %, 1 % more, or 0.5 s later
@@ -786,6 +793,7 @@ pub fn download_weight(app: &App, kind: &'static str, weight_type: &str, wait: b
         let loads: &dyn Fn(&std::path::Path) -> bool = match kind {
             "whisper" => &whisper_loads,
             "ctranslate2" => &ct2_loads,
+            "transducer" | "sensevoice" => &|p| onnx_loads(m, p),
             _ => &|p| weights::speech_loads(m, p),
         };
         let outcome = run_until_settled(&app.model.downloads, &m.id, &cancel, || {
@@ -795,13 +803,13 @@ pub fn download_weight(app: &App, kind: &'static str, weight_type: &str, wait: b
         match outcome {
             weights::Outcome::Done => {
                 let ok = match kind {
-                    "whisper" => whisper_weight_ok(&app, &m.id),
+                    "whisper" | "transducer" | "sensevoice" => whisper_weight_ok(&app, &m.id),
                     "ctranslate2" => ctranslate2_weight_ok(&app, &m.id),
                     _ => speech_model_ok(&app, m),
                 };
                 if ok {
                     if m.family.runs() {
-                        let dict = format!("SELECTABLE_{}_WEIGHT_TYPE_DICT", kind.to_uppercase());
+                        let dict = format!("SELECTABLE_{}_WEIGHT_TYPE_DICT", m.family.setting().to_uppercase());
                         app.config.put_item(&dict, &m.id, json!(true));
                     }
                     let _ = app.run(200, &format!("downloaded_{kind}_weight"), json!(m.id));
@@ -893,7 +901,7 @@ fn in_use(app: &App, m: &weights::CatalogModel) -> bool {
     if m.family == weights::Family::Speech {
         return app.config.get("SPEECH_LANGUAGE_MODELS").as_object().is_some_and(|t| t.values().any(|v| *v == m.id));
     }
-    app.config.get_str(&format!("{}_WEIGHT_TYPE", m.family.kind().to_uppercase())) == m.id
+    app.config.get_str(&format!("{}_WEIGHT_TYPE", m.family.setting().to_uppercase())) == m.id
 }
 
 /// The catalog's models on this PC: the bytes of their folders, installed (SELECTABLE_*_DICT),
@@ -924,7 +932,7 @@ pub fn delete_model(app: &App, data: Data) -> Result<Reply> {
     let Some(m) = data.as_str().and_then(weights::model) else {
         return Ok(errors::error("WEIGHT_UNKNOWN", data));
     };
-    let upper = m.family.kind().to_uppercase();
+    let upper = m.family.setting().to_uppercase();
     {
         // held while deleting: no download of it starts meanwhile
         let downloads = app.model.downloads.lock().unwrap();

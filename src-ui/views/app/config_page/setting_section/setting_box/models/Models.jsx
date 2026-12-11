@@ -19,11 +19,14 @@ export const Models = () => {
     const translation = useTranslation();
     useRefreshModelListOnOpen();
     const rowProps = { catalog, list, cancel, remove, removeCustom };
-    // Families VRCT downloads but does not run yet: listed here only, with nothing selected.
-    const downloadOnly = [
-        ["transducer_models", whisper.currentTransducerWeightTypeStatus.data, whisper.pendingTransducerWeightTypeStatus, whisper.downloadTransducerWeightTypeStatus],
-        ["sensevoice_models", whisper.currentSenseVoiceWeightTypeStatus.data, whisper.pendingSenseVoiceWeightTypeStatus, whisper.downloadSenseVoiceWeightTypeStatus],
-        ["llm_models", translation.currentLlmWeightTypeStatus.data, translation.pendingLlmWeightTypeStatus, translation.downloadLlmWeightTypeStatus],
+    // Families listed only when there are some: the ONNX speech models, selected with Whisper's (the
+    // Transcription tab), and the llm models VRCT downloads but does not run yet (nothing selected).
+    const added = [
+        ["transducer_models", whisper.currentTransducerWeightTypeStatus.data, whisper.pendingTransducerWeightTypeStatus,
+            whisper.downloadTransducerWeightTypeStatus, whisper.currentSelectedWhisperWeightType],
+        ["sensevoice_models", whisper.currentSenseVoiceWeightTypeStatus.data, whisper.pendingSenseVoiceWeightTypeStatus,
+            whisper.downloadSenseVoiceWeightTypeStatus, whisper.currentSelectedWhisperWeightType],
+        ["llm_models", translation.currentLlmWeightTypeStatus.data, translation.pendingLlmWeightTypeStatus, translation.downloadLlmWeightTypeStatus, noSelection],
     ];
 
     return (
@@ -48,8 +51,8 @@ export const Models = () => {
                     translation.pendingCTranslate2WeightTypeStatus(id);
                     translation.downloadCTranslate2WeightTypeStatus(id);
                 }} />
-            {downloadOnly.filter(([, weights]) => weights.length > 0).map(([settingId, weights, pending, download]) => (
-                <ModelSection key={settingId} {...rowProps} settingId={settingId} weights={weights} selected={noSelection}
+            {added.filter(([, weights]) => weights.length > 0).map(([settingId, weights, pending, download, selected]) => (
+                <ModelSection key={settingId} {...rowProps} settingId={settingId} weights={weights} selected={selected}
                     downloadStartFunction={id => {
                         pending(id);
                         download(id);

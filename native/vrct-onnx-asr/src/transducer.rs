@@ -140,6 +140,11 @@ impl Transducer {
         })
     }
 
+    /// The audio lengths (samples) `transcribe` takes: MIN_FRAMES to MAX_FRAMES feature frames
+    pub fn samples(&self) -> std::ops::RangeInclusive<usize> {
+        self.fbank.samples_for(MIN_FRAMES)..=self.fbank.samples_for(MAX_FRAMES + 1) - 1
+    }
+
     /// One utterance: mono samples at the model's rate (16 kHz for Kanaria), -1..1 as soundfile
     /// reads them. Errors outside recognize.py's 0.09 to 60 s.
     pub fn transcribe(&mut self, audio: &[f32]) -> Result<Transcript> {

@@ -106,6 +106,15 @@ impl Fbank {
         }
     }
 
+    /// The fewest samples that make `frames` frames (num_frames' inverse)
+    pub fn samples_for(&self, frames: usize) -> usize {
+        match self.snip_edges {
+            _ if frames == 0 => 0,
+            true => self.frame_length + (frames - 1) * self.frame_shift,
+            false => frames * self.frame_shift - self.frame_shift / 2,
+        }
+    }
+
     /// Features of `samples` (mono, at the options' rate, in the model's scale), row-major
     /// [num_frames][num_bins]. Empty input gives no frames.
     pub fn compute(&self, samples: &[f32]) -> Vec<f32> {
@@ -150,5 +159,23 @@ impl Fbank {
             }
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn samples_for_is_the_inverse_of_num_frames() {
+        for snip_edges in [false, true] {
+            let fbank = Fbank::new(&FbankOptions { sample_rate: 16000.0, num_bins: 80, frame_length_ms: 25.0, frame_shift_ms: 10.0,
+                                                   window: Window::Povey, snip_edges, preemph: 0.97, low_freq: 20.0, high_freq: 0.0 }).unwrap();
+            assert_eq!(fbank.samples_for(0), 0);
+            for frames in [1, 2, 9, 6000, 6001] {
+                let n = fbank.samples_for(frames);
+                assert_eq!((fbank.num_frames(n), fbank.num_frames(n - 1)), (frames, frames - 1), "{frames} frames, snip_edges {snip_edges}");
+            }
+        }
     }
 }

@@ -60,6 +60,8 @@ fn wait_download(rx: Option<mpsc::Receiver<Outcome>>, title: &str) -> (bool, boo
 fn prepare_weights(app: &App, online: bool) -> (bool, bool) {
     let ct2_type = || app.config.get_str("CTRANSLATE2_WEIGHT_TYPE");
     let whisper_type = || app.config.get_str("WHISPER_WEIGHT_TYPE");
+    // the local recognition model may be an ONNX one, downloaded as its family
+    let whisper_kind = || crate::weights::model(&whisper_type()).map_or("whisper", |m| m.family.kind());
     let (mut ct2_pre, mut whisper_pre) = (None, None);
     let (mut ct2_cancelled, mut whisper_cancelled) = (false, false);
     if online {
@@ -69,7 +71,7 @@ fn prepare_weights(app: &App, online: bool) -> (bool, bool) {
         let ct2_job = (ct2_pre == Some(false)).then(|| download_in_background(app, "ctranslate2", ct2_type()));
         ipc::log("Download Whisper Model Weight");
         whisper_pre = Some(whisper_weight_ok(app, &whisper_type()));
-        let whisper_job = (whisper_pre == Some(false)).then(|| download_in_background(app, "whisper", whisper_type()));
+        let whisper_job = (whisper_pre == Some(false)).then(|| download_in_background(app, whisper_kind(), whisper_type()));
         // a download changes the answer: checked again below
         let ran;
         (ran, ct2_cancelled) = wait_download(ct2_job, "CTranslate2");
@@ -97,7 +99,7 @@ fn prepare_weights(app: &App, online: bool) -> (bool, bool) {
         }
         if !whisper && !whisper_cancelled {
             ipc::log("Whisper weight unavailable after first download; retrying once");
-            features::download_weight(app, "whisper", &whisper_type(), true);
+            features::download_weight(app, whisper_kind(), &whisper_type(), true);
         }
         (ct2, whisper) = std::thread::scope(|s| {
             let c = s.spawn(|| ct2 || ctranslate2_weight_ok(app, &ct2_type()));

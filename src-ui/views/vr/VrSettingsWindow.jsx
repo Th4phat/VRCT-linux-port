@@ -6,6 +6,7 @@ import { useIsOpenedConfigPage, useIsOscAvailable, useVolume } from "@logics_com
 import { useAppearance, useDevice, useOcr, useOthers, useTranscription, useTranslation, useVr } from "@logics_configs";
 import { useStore_MicVolume, useStore_SelectableFontFamilyList, useStore_SpeakerVolume } from "@store";
 import { ui_configs } from "@ui_configs";
+import { localRecognitionModels } from "@logics_configs/config_page_setter/modelInventory";
 
 import HmdSvg from "@images/mui_head_mounted_device.svg?react";
 import ConfigurationSvg from "@images/configuration.svg?react";
@@ -234,7 +235,8 @@ const TranscriptionSettings = ({ t, openPicker }) => {
     const engines = [{ id: "Google", label: "Google" }, { id: "Whisper", label: "Whisper" }];
     const engine_label = t("config_page.transcription.select_transcription_engine.label");
     const whisper_label = t("config_page.transcription.whisper_weight_type.label");
-    const weights = (tr.currentWhisperWeightTypeStatus.data ?? [])
+    const weights = localRecognitionModels(tr.currentWhisperWeightTypeStatus.data ?? [], tr.currentTransducerWeightTypeStatus.data ?? [],
+        tr.currentSenseVoiceWeightTypeStatus.data ?? [], tr.currentSelectedWhisperWeightType.data).weights
         .filter(w => w.is_downloaded)
         // a custom model (model_catalog.user.json) has no capacity
         .map(w => ({ id: w.id, label: w.capacity ? `${w.id} (${w.capacity})` : w.id }));

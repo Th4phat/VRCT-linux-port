@@ -19,8 +19,10 @@ export const reconcileWeights = (weights, rows) => {
     });
 };
 
-// Rows carry family: whisper / speech (speech.cpp) / m2m100 and nllb (CTranslate2), and transducer /
-// sensevoice / llm (downloaded only, no selector reads them yet). Unknown families are ignored.
+// Rows carry family: whisper / speech (speech.cpp) / m2m100 and nllb (CTranslate2), transducer and
+// sensevoice (ONNX, selected with Whisper's, see localRecognitionModels), llm (downloaded only, no
+// selector reads it yet). Each family keeps its rows: its downloads report to its own status. Unknown
+// families are ignored.
 export const splitModelRows = rows => ({
     whisper: rows.filter(row => row.family === "whisper"),
     speech: rows.filter(row => row.family === "speech"),
@@ -29,6 +31,14 @@ export const splitModelRows = rows => ({
     sensevoice: rows.filter(row => row.family === "sensevoice"),
     llm: rows.filter(row => row.family === "llm"),
 });
+
+// The local recognition models one selector offers (WHISPER_WEIGHT_TYPE): Whisper's, then the ONNX
+// ones. onnx: the selected one is an ONNX model, which the Whisper-only settings (device, hint words,
+// avg_logprob / no_speech_prob) do not apply to.
+export const localRecognitionModels = (whisper, transducer, sensevoice, selectedId) => {
+    const onnx = [...transducer, ...sensevoice];
+    return { weights: [...whisper, ...onnx], onnx: onnx.some(weight => weight.id === selectedId) };
+};
 
 // "a, b ,c" -> ["a", "b", "c"]: the languages field of the add form
 export const parseLanguages = text => text.split(/[,、，]/).map(name => name.trim()).filter(Boolean);

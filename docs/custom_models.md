@@ -14,12 +14,16 @@ only PyTorch or safetensors weights is refused.
 | `m2m100`     | M2M100 translation model in CTranslate2 format          | `ctranslate2` | yes          |
 | `nllb`       | NLLB translation model in CTranslate2 format            | `ctranslate2` | yes          |
 | `speech`     | A GGUF model that speech.cpp runs                        | `speech`      | yes          |
-| `transducer` | An ONNX RNN-T transducer (encoder, decoder, joiner)      | `transducer`  | not yet      |
-| `sensevoice` | SenseVoice in ONNX format                                | `sensevoice`  | not yet      |
+| `transducer` | An ONNX RNN-T transducer (encoder, decoder, joiner)      | `transducer`  | yes          |
+| `sensevoice` | SenseVoice in ONNX format                                | `sensevoice`  | yes          |
 | `llm`        | A GGUF language model for llama.cpp (translation)        | `llm`         | not yet      |
 
 A model of a family that does not run yet can be added, downloaded and deleted, but it is not
 offered in any model selector.
+
+`transducer` and `sensevoice` models are offered in the same selector as the Whisper models
+(Transcription tab, engine "Whisper / ONNX", "Speech Recognition Model"); see
+[ONNX speech models](#onnx-speech-models).
 
 ## Add a model from Hugging Face
 
@@ -61,10 +65,83 @@ How VRCT tells the kind:
   translation model when it has `decoder_start_token`.
 - `.onnx` files: a transducer when one folder has an encoder, a decoder and a joiner `.onnx` with
   `tokens.txt`; SenseVoice when one `.onnx` sits with `tokens.txt` and the repository says it is
-  SenseVoice (in its name, tags or base model). Other ONNX layouts are refused.
+  SenseVoice (in its name, tags or base model, spelled `SenseVoice`, `sense-voice` or
+  `sense_voice`). Other ONNX layouts are refused.
 
 To remove a model you added, press "Remove from VRCT" on its row. VRCT deletes its files (as
 "Delete" does) and its entry. A model that is selected or downloading cannot be removed.
+
+## ONNX speech models
+
+A `transducer` (an RNN-T such as [Parakeet-Inc/kanaria](https://huggingface.co/Parakeet-Inc/kanaria))
+or `sensevoice` model is selected like a Whisper model: on the Transcription tab, choose the
+engine "Whisper / ONNX", then the model under "Speech Recognition Model". VRCT uses it at once: a
+running transcription restarts with it, and the choice is kept over a restart. Selecting another
+model or engine frees it. Tested on Linux; Windows is untested.
+
+- It runs on the CPU with ONNX Runtime (4 threads), whatever the compute device setting says. The
+  compute device, hint words and the average log-probability and no-speech settings are Whisper's
+  only, so the Transcription tab hides them while an ONNX model is selected.
+- It uses the `.onnx` file listed in the catalog entry (the one chosen when it was added, such as
+  the quantized or the full model).
+- If the model cannot be loaded (a file missing or damaged, a layout that is not a transducer or
+  SenseVoice), the transcription does not start and shows the usual model error. The reason is in
+  the backend's log, with the model's id and folder.
+
+Languages: the model recognizes only the languages its entry lists (`languages`), and of these
+only the ones the model knows. A transducer knows no language list and is used for every language
+its entry lists. SenseVoice knows Chinese, English, Japanese, Korean and Cantonese.
+
+- One candidate language: the model is told that language (SenseVoice), or simply run (transducer).
+- Several candidate languages: SenseVoice detects the language once per utterance. The text is
+  used only when the detected language is one of the candidates. A transducer cannot detect a
+  language, so its text goes to the first candidate it covers.
+- When the model covers none of the candidate languages, transcription stops with one message
+  ("The selected speech recognition model does not recognize the selected languages"), unless a
+  speech.cpp model answers for that language.
+
+What comes out:
+
+- SenseVoice runs with its inverse text normalization on, so the text has punctuation, digits and
+  capital letters as Whisper's does. VRCT removes the spaces it puts between Japanese or Chinese
+  characters; words in Latin script or Hangul keep their spaces.
+- Nothing is heard when the model reports no speech, when the text has no letter or digit, or when
+  its mean token log-probability is below -0.8. On VRCT's test clips this drops the noise, tone
+  and silence outputs (all at -0.91 or lower) and keeps all 24 speech clips (-0.65 or higher).
+- Length: an utterance shorter than the model's minimum (0.085 s for Kanaria) is nothing heard.
+  One longer than the model takes (60 s for Kanaria; VRCT uses 40 s for SenseVoice, which degrades
+  past about 45 s) is cut into equal pieces that are transcribed one after the other and joined.
+  Both cases are written to the log. VRCT's voice detection sends at most 10 s at a time; without
+  it, an utterance can reach the phrase limit (15 s) plus the record timeout.
+
+### Example: SenseVoice
+
+[csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17](https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17)
+is SenseVoice Small exported to ONNX by the sherpa-onnx project, with a full model
+(`model.onnx`, 938 MB) and an int8 one (`model.int8.onnx`, 239 MB). Add it on the Models page,
+choose `model.int8.onnx`, and type the languages yourself, because the repository has no language
+tags: for example `Japanese, English, Chinese Simplified, Chinese Traditional, Korean`. Its license
+is that of FunASR's SenseVoice model (the repository's `LICENSE` points to it): read it before you
+use the model. The repository sets no license tag, so the Models page shows none.
+
+The entry the Models page writes (it keeps the repository's small files too):
+
+```json
+{
+  "id": "sensevoice-int8",
+  "family": "sensevoice",
+  "license": "",
+  "repo": "csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17",
+  "revision": "2365baeacb507f821a0c8120fcee3d484dba7a07",
+  "files": [
+    {"path": "model.int8.onnx", "size": 239233841, "sha256": "c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51"},
+    {"path": "LICENSE", "size": 71, "sha256": "221c6df10b0931a5629adad671ea48fb7747e034c414b6d2bfa275bc3dd4ea17"},
+    {"path": "export-onnx.py", "size": 5905, "sha256": "c97f6a33f9d7135efd4d55b3e24e288c47d925f3b4f04b8b3418c2821c0a89ce"},
+    {"path": "tokens.txt", "size": 315894, "sha256": "f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc"}
+  ],
+  "languages": ["Japanese", "English", "Chinese Simplified", "Chinese Traditional", "Korean"]
+}
+```
 
 ## The catalog file (advanced)
 
@@ -74,7 +151,8 @@ by hand. The Models page rewrites the file when it adds or removes a model, and 
 change a file that is not valid catalog JSON.
 
 A custom model shows up wherever the built-in models of its family do: the Models page, the
-Whisper and CTranslate2 model selectors, and the speech.cpp language table. You can select it, and
+Whisper and CTranslate2 model selectors, and the speech.cpp language table. `transducer` and
+`sensevoice` models are in the Whisper model selector. You can select it, and
 VRCT keeps the selection over a restart.
 
 ### Where the file goes
@@ -103,7 +181,7 @@ Each entry in `models` has these fields:
 
 - `id`: the model's name. It is also the folder name. Letters, digits, `.`, `_` and `-` only, and it
   must not start with `.`. It must not be the id of a built-in model or of an earlier entry.
-- `family`: `whisper`, `m2m100`, `nllb` or `speech`.
+- `family`: `whisper`, `m2m100`, `nllb`, `speech`, `transducer`, `sensevoice` or `llm`.
 - `license`: free text. `CC-BY-NC-4.0` makes the Models page show a non-commercial label.
 - `local`: `true` for a model that you put in place yourself. Leave it out, or set it to `false`,
   for a model that VRCT downloads.
@@ -119,8 +197,9 @@ Each entry in `models` has these fields:
     `data/translation_settings/languages/languages.yml`. The tables are `m2m100_418M-ct2-int8`,
     `m2m100_1.2B-ct2-int8`, `nllb-200-distilled-600M-ct2-int8`, `nllb-200-distilled-1.3B-ct2-int8`
     and `nllb-200-3.3B-ct2-int8`. Use one of the same family as your model.
-  - `speech`: a list of the languages the model recognizes, by their names in
-    `data/transcription_languages.json` (for example `"Japanese"`, `"English"`).
+  - `speech`, `transducer`, `sensevoice` and `llm`: a list of the languages the model recognizes
+    (or translates), by their names in `data/transcription_languages.json` (for example
+    `"Japanese"`, `"English"`).
 - `tokenizer` (`m2m100` and `nllb` only): `{"repo": ..., "revision": ..., "files": [...]}`, the
   tokenizer repository. `repo` is always required, because it names the tokenizer folder.
   `revision` is required for a downloaded model and not used for a local one. The files must

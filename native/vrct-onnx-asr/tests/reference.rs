@@ -107,6 +107,8 @@ fn kanaria_matches_recognize_py() {
         let Some(dir) = model_dir("transducer/kanaria/onnx/v1_0", encoder) else { continue };
         // recognize.py's threads
         let mut model = Model::load("transducer", &dir, encoder, 4).unwrap();
+        // recognize.py's (len + 80) // 160 frames, 9 to 6000
+        assert_eq!((model.samples(), model.languages()), (Some(1360..=960_079), vec![]));
         let mut run = |clip: &str| model.transcribe(&read_wav(clip), None, false);
         let want = &reference["recognize.py"][variant];
         let differences = compare(want, &mut run, false);
@@ -127,6 +129,9 @@ fn sensevoice_matches_sherpa_onnx() {
     for file in ["model.int8.onnx", "model.onnx"] {
         let Some(dir) = model_dir("sensevoice/sensevoice-small", file) else { continue };
         let mut model = Model::load("sensevoice", &dir, file, 4).unwrap();
+        let mut languages = model.languages();
+        languages.sort();
+        assert_eq!((model.samples(), languages), (None, vec!["en", "ja", "ko", "yue", "zh"]));
         for mode in ["auto-itn", "forced-itn", "auto-noitn", "forced-noitn"] {
             let mut run = |clip: &str| {
                 let language = if !mode.starts_with("forced") { "auto" } else if clip.starts_with("en") { "en" } else { "ja" };

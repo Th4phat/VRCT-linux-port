@@ -315,7 +315,7 @@ config_page:
         select_transcription_engine:
             engines:
                 Google: "Google"
-                Whisper: "Whisper"
+                Whisper: "Whisper / ONNX"
                 OpenAI_Whisper: "OpenAI Whisper"
                 Groq_Whisper: "Groq Whisper"
                 Deepgram: "Deepgram"
@@ -339,8 +339,8 @@ config_page:
             api_warning: "API エンジンではヒント語は使われません。音声は接続先のサービスへ送信されます。"
             label: "音声認識で使用するエンジン"
         whisper_weight_type:
-            label: "Whisperモデルのタイプ"
-            desc: "容量が大きいモデルほど精度は高いですが、その分CPUやGPUを占有します。\n※特にmediumより容量の大きいモデルは、CPU/GPUの性能によっては使用すらも困難です。"
+            label: "音声認識モデル"
+            desc: "Whisper は容量が大きいモデルほど精度は高いですが、その分CPUやGPUを占有します。\n※特にmediumより容量の大きいモデルは、CPU/GPUの性能によっては使用すらも困難です。\n「モデル」タブで追加した ONNX モデル（Kanaria などのトランスデューサー、SenseVoice）もここに並びます。CPU で動作し、追加したときに入力した言語だけを認識します。"
         transcription_compute_device:
             label: "AI音声認識で使用する処理デバイス"
         speech:
@@ -432,7 +432,7 @@ config_page:
         llm_models: "翻訳モデル (LLM, GGUF)"
         add:
             label: "Hugging Face からモデルを追加"
-            desc: "リポジトリ ID (org/name) か URL を入力します。大きなファイルをダウンロードする前に、見つかった内容とダウンロードサイズを表示します。VRCT で動くのは CTranslate2 形式の Whisper と M2M100/NLLB のモデル、speech.cpp の GGUF モデルです。モデルの変換はしないため、PyTorch や safetensors の重みしかないリポジトリは追加できません。"
+            desc: "リポジトリ ID (org/name) か URL を入力します。大きなファイルをダウンロードする前に、見つかった内容とダウンロードサイズを表示します。VRCT で動くのは CTranslate2 形式の Whisper と M2M100/NLLB のモデル、speech.cpp の GGUF モデル、ONNX の音声認識モデル（Kanaria などのトランスデューサー、SenseVoice）です。モデルの変換はしないため、PyTorch や safetensors の重みしかないリポジトリは追加できません。"
             repo: "Hugging Face のリポジトリ ID または URL"
             inspect: "確認"
             inspecting: "リポジトリを確認しています..."

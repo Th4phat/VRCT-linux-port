@@ -193,6 +193,14 @@
    "user_action_required": false
   },
   {
+   "code": "TRANSCRIPTION_LANGUAGE_UNSUPPORTED",
+   "has_metadata": true,
+   "category": "transcription",
+   "message": "The selected speech recognition model does not recognize the selected languages. Select a language it recognizes, or another model.",
+   "severity": "error",
+   "user_action_required": true
+  },
+  {
    "code": "WEIGHT_CTRANSLATE2_DOWNLOAD",
    "has_metadata": true,
    "category": "weight",

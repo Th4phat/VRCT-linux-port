@@ -1,8 +1,9 @@
 //! The transcriber (transcription_transcriber.py + transcription_providers.py): phrases from the
-//! recorder are gathered until a phrase is complete, then sent to the engine (Google, Whisper on
-//! this PC, a Whisper API, Deepgram) once per candidate language, the most confident kept.
+//! recorder are gathered until a phrase is complete, then sent to the engine (Google, Whisper or an
+//! ONNX model on this PC, a Whisper API, Deepgram) once per candidate language, the most confident kept.
 use crate::asr::{self, ApiError, AsrError, Deepgram, Languages, WhisperApi};
 use crate::net::Http;
+use crate::onnx_asr::OnnxAsr;
 use crate::recorder::{Failure, Recorder};
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
@@ -18,6 +19,8 @@ const MAX_TRANSIENT_FAILURES: u32 = 5;
 pub enum Engine {
     Google,
     Whisper(WhisperModel),
+    /// a transducer or SenseVoice model of the catalog (onnx_asr.rs)
+    Onnx(OnnxAsr),
     Api(WhisperApi),
     Deepgram(Deepgram),
 }
@@ -27,6 +30,7 @@ impl Engine {
         match self {
             Engine::Google => "Google",
             Engine::Whisper(_) => "Whisper",
+            Engine::Onnx(asr) => &asr.id,
             Engine::Api(api) => &api.engine_name,
             Engine::Deepgram(_) => "Deepgram",
         }
@@ -80,6 +84,9 @@ pub struct Transcriber {
     /// prompt, text, language probability, detected language). Whisper detects the language itself,
     /// so the next candidate would run the same model on the same audio for the same answer.
     whisper_heard: Option<(Option<String>, String, f64, String)>,
+    /// What an ONNX model heard for an earlier candidate language of the utterance: (text, the
+    /// language it reported), as whisper_heard
+    onnx_heard: Option<(String, Option<String>)>,
 }
 
 /// What a candidate language gave: (text, confidence, no need to try the others)
@@ -106,6 +113,7 @@ impl Transcriber {
             speech: None,
             via_speech: None,
             whisper_heard: None,
+            onnx_heard: None,
             http,
             sample_rate: recorder.sample_rate,
             channels: recorder.channels,
@@ -208,6 +216,21 @@ impl Transcriber {
                 }
                 Ok((text, f64::from(info.language_probability), definitive))
             }
+            Engine::Onnx(asr) => {
+                // a language the model does not know: nothing from it (told once none is known, finalize_and_transcribe)
+                let Some(wanted) = asr.code(languages, language, country) else { return Ok((String::new(), 0.0, false)) };
+                // several candidates: the model detects the language once for all (a transducer has one)
+                if self.onnx_heard.is_none() || force {
+                    let audio: Vec<f32> = at_16k()?.as_chunks::<2>().0.iter().map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect();
+                    self.onnx_heard = Some(asr.transcribe(&audio, force.then_some(wanted.as_str())).map_err(|e| format!("{e:#}"))?);
+                }
+                let (text, heard) = self.onnx_heard.clone().unwrap_or_default();
+                // the text is this candidate's when the model heard its language (or reports none)
+                Ok(match force || heard.as_ref().is_none_or(|h| *h == wanted) {
+                    true => (text, 1.0, true),
+                    false => (String::new(), 0.0, false),
+                })
+            }
             Engine::Api(api) => {
                 let wav = audioop::wav(&at_16k()?, 16000, 2);
                 api.transcribe(languages, &wav, language, country, avg_logprob, no_speech_prob, force).map_err(api_error)
@@ -242,6 +265,7 @@ impl Transcriber {
             Ok(pcm) => {
                 let force = candidates.len() == 1;
                 self.whisper_heard = None;
+                self.onnx_heard = None;
                 for (language, country) in candidates {
                     let t = Instant::now();
                     match self.transcribe_one(languages, &pcm, language, country, avg_logprob, no_speech_prob, no_repeat_ngram_size, hint_words, force) {
@@ -274,8 +298,17 @@ impl Transcriber {
             }
         }
         let asr_ms = started.elapsed().as_millis();
-        self.attempts += 1;
         let succeeded = !best.text.is_empty();
+        // an ONNX model that knows none of the candidate languages: one clear stop, never text in another language
+        if let Engine::Onnx(asr) = &self.engine {
+            let known = candidates.iter().any(|(l, c)| asr.code(languages, l, c).is_some());
+            if !known && !succeeded && provider_error.is_none() && self.via_speech.is_none() {
+                let names: Vec<&str> = candidates.iter().map(|(l, _)| l.as_str()).collect();
+                log(format!("[ASR-error][{}][{}] the model does not recognize {}", self.label, self.engine.name(), names.join(", ")));
+                return Err(Failure { code: "TRANSCRIPTION_LANGUAGE_UNSUPPORTED", stage: "asr" });
+            }
+        }
+        self.attempts += 1;
         let calls_text = format!("calls={}/{} [{}]", calls.len(), candidates.len(), calls.join(" "));
         if provider_error.is_some() && !succeeded {
             if !fatal {
@@ -467,6 +500,7 @@ mod tests {
             speech: None,
             via_speech: None,
             whisper_heard: None,
+            onnx_heard: None,
             http: Http::redirected(root).unwrap(),
             sample_rate: 16000,
             channels: 1,
@@ -535,6 +569,71 @@ mod tests {
         // the same words as English alone (forced to the language Whisper detected above)
         assert!(!text.is_empty());
         assert_eq!(text, run(&[english]).0);
+    }
+
+    /// Utterances through the transcriber with each ONNX family, as the catalog entries the Models
+    /// page adds name their files: Kanaria (q8) and SenseVoice (int8). Needs
+    /// weights/transducer/kanaria/onnx/v1_0 and weights/sensevoice/sensevoice-small under one of
+    /// VRCT_WEIGHTS_ROOTS (';'-separated); skipped, and says so, without.
+    #[test]
+    fn onnx_models_take_their_languages_and_hear_nothing_in_noise() {
+        let entry = |id: &str, family: &str, files: &[&str], languages: &str| {
+            let files: Vec<String> = files.iter().map(|p| format!(r#"{{"path": "{p}", "size": 1, "sha256": "{}"}}"#, "0".repeat(64))).collect();
+            let text = format!(r#"{{"version": 1, "models": [{{"id": "{id}", "family": "{family}", "license": "", "repo": "a/b", "revision": "{}",
+                                  "files": [{}], "languages": {languages}}}]}}"#, "0".repeat(40), files.join(", "));
+            crate::weights::parse_catalog(&text).unwrap().pop().unwrap()
+        };
+        let kanaria = entry("kanaria", "transducer", &["onnx/v1_0/encoder.q8.onnx", "onnx/v1_0/decoder.onnx", "onnx/v1_0/joiner.onnx",
+                                                       "onnx/v1_0/model.json", "onnx/v1_0/tokens.txt"], r#"["Japanese"]"#);
+        let sensevoice = entry("sensevoice-small", "sensevoice", &["model.int8.onnx", "tokens.txt"],
+                               r#"["Japanese", "English", "Chinese Simplified", "Korean", "Chinese Traditional"]"#);
+        let root = std::env::var("VRCT_WEIGHTS_ROOTS").ok().and_then(|roots| roots.split(';').map(std::path::PathBuf::from)
+            .find(|r| [&kanaria, &sensevoice].iter().all(|m| m.dir(r).is_dir())));
+        let Some(root) = root else {
+            eprintln!("SKIPPED: no weights/transducer/kanaria and weights/sensevoice/sensevoice-small in VRCT_WEIGHTS_ROOTS");
+            return;
+        };
+        let languages = Languages::new(crate::weights::transcription_languages().clone());
+        let candidate = |l: &str| (l.to_string(), match l { "Japanese" => "Japan", "English" => "United States", "Korean" => "South Korea", _ => "France" }.to_string());
+        // (the result, the transcript: its text and candidate language)
+        let run = |m: &crate::weights::CatalogModel, clip: &str, candidates: &[&str]| {
+            let wav = std::fs::read(format!("{}/../testdata/whisper/audio/{clip}.wav", env!("CARGO_MANIFEST_DIR"))).unwrap();
+            let mut t = google("http://127.0.0.1:9");
+            t.engine = Engine::Onnx(OnnxAsr::load(m, &m.dir(&root), crate::onnx_asr::THREADS).unwrap());
+            t.last_sample = wav[wav.windows(4).position(|w| w == b"data").unwrap() + 8..].to_vec();
+            let candidates: Vec<_> = candidates.iter().map(|l| candidate(l)).collect();
+            let lines = RefCell::new(vec![]);
+            let result = t.finalize_and_transcribe(&languages, &candidates, -0.8, 0.6, 0, &[], &|l| lines.borrow_mut().push(l));
+            eprintln!("{clip} {candidates:?}: {:?}", lines.borrow().last());
+            (result, t.take_transcript().map(|t| (t.text, t.language.unwrap())))
+        };
+        let heard = |text: &str, language: &str| (Ok(true), Some((text.to_string(), language.to_string())));
+        let nothing = (Ok(true), None);
+        let unsupported = (Err(Failure { code: "TRANSCRIPTION_LANGUAGE_UNSUPPORTED", stage: "asr" }), None);
+
+        // Kanaria: Japanese only; a second candidate it does not know is passed over
+        assert_eq!(run(&kanaria, "ja00", &["Japanese"]), heard("こんにちは今日はとてもいい天気ですね", "Japanese"));
+        assert_eq!(run(&kanaria, "ja01", &["English", "Japanese"]), heard("このワールド夜景がすごくきれい", "Japanese"));
+        assert_eq!(run(&kanaria, "en00", &["English"]), unsupported);
+        // too short for it (0.05 s), noise, silence: nothing heard
+        for clip in ["short", "noise", "silence", "tone"] {
+            assert_eq!(run(&kanaria, clip, &["Japanese"]), nothing, "{clip}");
+        }
+
+        // SenseVoice: one candidate forces its language; several let it detect, and the language it
+        // heard decides; Japanese written as the app shows Whisper's (no spaces between its words)
+        assert_eq!(run(&sensevoice, "ja01", &["Japanese"]), heard("このワールド夜景がすごく綺麗。", "Japanese"));
+        assert_eq!(run(&sensevoice, "en00", &["Japanese", "English"]), heard("Hello, how are you today?", "English"));
+        assert_eq!(run(&sensevoice, "ja03", &["English", "Japanese"]), heard("明日の夜9時にまた集まりましょう。", "Japanese"));
+        // English speech, only Japanese and Korean candidates: not text in another language
+        assert_eq!(run(&sensevoice, "en06", &["Japanese", "Korean"]), nothing);
+        // noise it reports as Korean ('그.'), silence, a tone, 0.05 s: nothing heard, forced or not
+        for clip in ["noise", "silence", "tone", "short"] {
+            for candidates in [&["Japanese"][..], &["Japanese", "English"], &["Korean", "English"]] {
+                assert_eq!(run(&sensevoice, clip, candidates), nothing, "{clip} {candidates:?}");
+            }
+        }
+        assert_eq!(run(&sensevoice, "en00", &["French"]), unsupported);
     }
 
     #[test]

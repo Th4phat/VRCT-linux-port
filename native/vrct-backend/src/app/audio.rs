@@ -387,12 +387,19 @@ fn auth(app: &App, engine: &str) -> String {
     app.config.get("TRANSCRIPTION_AUTH_KEYS").get(engine).and_then(Value::as_str).unwrap_or_default().to_string()
 }
 
-/// _create_transcriber: Whisper only when its weight loads (else Google)
+/// _create_transcriber: Whisper only when its weight loads (else Google). An ONNX model selected
+/// instead of a Whisper one (transducer, SenseVoice) is loaded as it is: what fails is the error.
 fn create_transcriber(app: &App, kind: Kind, recorder: &Recorder) -> Result<Transcriber> {
     let x = kind.x();
     let s = |name: &str| app.config.get(name).as_str().unwrap_or_default().to_string();
     let http = app.model.http.clone();
+    let onnx = crate::weights::model(&app.config.get_str("WHISPER_WEIGHT_TYPE"))
+        .filter(|m| matches!(m.family, crate::weights::Family::Transducer | crate::weights::Family::SenseVoice));
     let engine = match app.config.get_str("SELECTED_TRANSCRIPTION_ENGINE").as_str() {
+        "Whisper" if onnx.is_some() => {
+            let m = onnx.unwrap();
+            Engine::Onnx(crate::onnx_asr::OnnxAsr::load(m, &m.dir(&app.config.env().path_local), crate::onnx_asr::THREADS)?)
+        }
         "Whisper" if whisper_weight_ok(app, &app.config.get_str("WHISPER_WEIGHT_TYPE")) => {
             let device = app.config.get("SELECTED_TRANSCRIPTION_COMPUTE_DEVICE");
             let (name, index) = (device["device"].as_str().unwrap_or("cpu").to_string(), device["device_index"].as_i64().unwrap_or(0));
@@ -628,6 +635,23 @@ fn start_transcription(app: &App, kind: Kind) -> Result<bool> {
 
 fn stop_transcription(app: &App, kind: Kind) -> Result<()> {
     kind.session(app).lock().unwrap().reconfigure(app, Some(false), None, None)
+}
+
+/// The local recognition model or the engine changed: a running transcription starts again with
+/// it, so the model it ran is freed now (a model that fails to load stops it, told as at a start)
+pub fn reload_transcription(app: &App) {
+    enqueue(app, &app.audio.mic_worker, Some("mic_reload_transcription"), |app| {
+        if Kind::Mic.session(app).lock().unwrap().transcript {
+            let _ = stop_transcription(app, Kind::Mic);
+            restart_access_mic(app);
+        }
+    });
+    enqueue(app, &app.audio.speaker_worker, Some("speaker_reload_transcription"), |app| {
+        if Kind::Speaker.session(app).lock().unwrap().transcript {
+            let _ = stop_transcription(app, Kind::Speaker);
+            restart_access_speaker(app);
+        }
+    });
 }
 
 fn set_energy(app: &App, kind: Kind, on: bool) -> Result<()> {

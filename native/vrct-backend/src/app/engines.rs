@@ -223,6 +223,7 @@ pub fn update_transcription_engine(app: &App, requested: Option<String>) -> Resu
         let engine = app.config.get_str("SELECTED_TRANSCRIPTION_ENGINE");
         fallback_unsupported_languages_for_transcription_engine(app, &engine)?;
         app.run(200, "selectable_language_list", app.model.list_language_and_country(&app.config))?;
+        super::audio::reload_transcription(app);
     }
     Ok(())
 }

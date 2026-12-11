@@ -4094,6 +4094,7 @@ dependencies = [
  "vrct-ct2",
  "vrct-ime",
  "vrct-ocr",
+ "vrct-onnx-asr",
  "vrct-openvr",
  "vrct-overlay",
  "vrct-translator-engines",

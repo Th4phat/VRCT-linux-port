@@ -40,6 +40,8 @@ vrct-audio = { path = "../vrct-audio", features = ["devices"] }
 vrct-ct2 = { path = "../vrct-ct2" }
 vrct-ocr = { path = "../vrct-ocr" }
 vrct-whisper = { path = "../vrct-whisper" }
+# ONNX transducers and SenseVoice (onnx_asr.rs), on the ONNX Runtime vrct-ocr opens
+vrct-onnx-asr = { path = "../vrct-onnx-asr" }
 vrct-openvr = { path = "../vrct-openvr" }
 vrct-overlay = { path = "../vrct-overlay" }
 vrct-ime = { path = "../vrct-ime" }

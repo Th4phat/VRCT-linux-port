@@ -16,6 +16,7 @@ pub mod local_server;
 pub mod logs;
 pub mod net;
 pub mod obs;
+pub mod onnx_asr;
 pub mod ocr_capture;
 pub mod ocr_pipeline;
 pub mod openai;

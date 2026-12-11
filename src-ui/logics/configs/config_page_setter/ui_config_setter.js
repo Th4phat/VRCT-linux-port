@@ -631,7 +631,8 @@ export const SETTINGS_ARRAY = [
         logics_template_id: "weight_download_status",
         base_endpoint_name: "speech_weight",
     },
-    // Families VRCT downloads but does not run yet: only the Models page reads these, no selector.
+    // ONNX speech models (selected with Whisper's, WHISPER_WEIGHT_TYPE) and the llm models VRCT
+    // downloads but does not run yet (only the Models page reads those).
     {
         Category: "Transcription",
         Base_Name: "TransducerWeightTypeStatus",

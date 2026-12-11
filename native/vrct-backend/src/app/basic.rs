@@ -206,7 +206,12 @@ pub fn set_selected_release_channel(app: &App, data: Data) -> Result<Reply> {
 }
 
 pub fn set_whisper_weight_type(app: &App, data: Data) -> Result<Reply> {
-    validated(app, "WHISPER_WEIGHT_TYPE", json!(py_str(&data_or_null(data))))
+    let before = app.config.get("WHISPER_WEIGHT_TYPE");
+    let reply = validated(app, "WHISPER_WEIGHT_TYPE", json!(py_str(&data_or_null(data))))?;
+    if app.config.get("WHISPER_WEIGHT_TYPE") != before {
+        super::audio::reload_transcription(app);
+    }
+    Ok(reply)
 }
 
 pub fn set_selected_transcription_compute_type(app: &App, data: Data) -> Result<Reply> {

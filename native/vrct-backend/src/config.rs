@@ -625,10 +625,11 @@ impl Config {
 
     /// SELECTABLE_<KIND>_WEIGHT_TYPE_LIST/DICT from the catalog as it is now (the user's models too,
     /// weights::load_user_catalog), so a saved or just added one is accepted; a model kept keeps its
-    /// installed flag, a new one is not installed. Only the families that run (Family::runs) have them.
+    /// installed flag, a new one is not installed. Only the families that run (Family::runs) have them,
+    /// under their setting's kind (Family::setting: the ONNX speech models in Whisper's).
     pub fn refresh_models(&self) {
         for kind in ["whisper", "ctranslate2", "speech"] {
-            let ids: Vec<&str> = crate::weights::catalog().iter().filter(|m| m.family.kind() == kind && m.family.runs())
+            let ids: Vec<&str> = crate::weights::catalog().iter().filter(|m| m.family.setting() == kind && m.family.runs())
                 .map(|m| m.id.as_str()).collect();
             let upper = kind.to_uppercase();
             let dict = format!("SELECTABLE_{upper}_WEIGHT_TYPE_DICT");

@@ -8,7 +8,7 @@ import {
     usedSpeechLanguages, speechRowLanguages, addableSpeechLanguages, speechModelChoices, speechModelInfo,
     resolvePendingSpeech, speechRowStatus,
 } from "@logics_configs/config_page_setter/usedSpeechLanguages";
-import { formatModelSize } from "@logics_configs/config_page_setter/modelInventory";
+import { formatModelSize, localRecognitionModels } from "@logics_configs/config_page_setter/modelInventory";
 import modelSelectorStyles from "../_components/model_selector/ModelSelector.module.scss";
 
 import {
@@ -211,9 +211,18 @@ const SpeakerMaxWords_Box = () => {
 
 
 
+// The local recognition models: Whisper's and the ONNX ones (transducer, SenseVoice) added on the Models tab
+const useLocalRecognitionModels = () => {
+    const { currentWhisperWeightTypeStatus, currentTransducerWeightTypeStatus, currentSenseVoiceWeightTypeStatus,
+        currentSelectedWhisperWeightType } = useTranscription();
+    return localRecognitionModels(currentWhisperWeightTypeStatus.data, currentTransducerWeightTypeStatus.data,
+        currentSenseVoiceWeightTypeStatus.data, currentSelectedWhisperWeightType.data);
+};
+
 const TranscriptionEngine_Container = () => {
     const { t } = useI18n();
     const { currentSelectedTranscriptionEngine } = useTranscription();
+    const { onnx } = useLocalRecognitionModels();
 
     return (
         <div>
@@ -222,12 +231,17 @@ const TranscriptionEngine_Container = () => {
             {currentSelectedTranscriptionEngine.data === "Whisper" && (
                 <>
                     <WhisperWeightType_Box />
-                    <TranscriptionComputeDevice_Box />
-                    <HintWordsBox />
-                    <MicAvgLogprobContainer />
-                    <MicNoSpeechProbContainer />
-                    <SpeakerAvgLogprobContainer />
-                    <SpeakerNoSpeechProbContainer />
+                    {/* Whisper's own: an ONNX model runs on the CPU, takes no hints and has no such filters */}
+                    {!onnx && (
+                        <>
+                            <TranscriptionComputeDevice_Box />
+                            <HintWordsBox />
+                            <MicAvgLogprobContainer />
+                            <MicNoSpeechProbContainer />
+                            <SpeakerAvgLogprobContainer />
+                            <SpeakerNoSpeechProbContainer />
+                        </>
+                    )}
                 </>
             )}
         </div>
@@ -279,14 +293,15 @@ const HintWordsBox = () => {
 
 const WhisperWeightType_Box = () => {
     const { t } = useI18n();
-    const { currentWhisperWeightTypeStatus, currentSelectedWhisperWeightType, setSelectedWhisperWeightType } = useTranscription();
+    const { currentSelectedWhisperWeightType, setSelectedWhisperWeightType } = useTranscription();
+    const { weights } = useLocalRecognitionModels();
 
     return (
         <ModelSelectorContainer
             label={t("config_page.transcription.whisper_weight_type.label")}
             desc={t("config_page.transcription.whisper_weight_type.desc", { translator: t("main_page.translator") })}
             dropdown_id="whisper_weight_type"
-            weights={currentWhisperWeightTypeStatus.data}
+            weights={weights}
             selected={currentSelectedWhisperWeightType}
             selectFunction={setSelectedWhisperWeightType}
         />

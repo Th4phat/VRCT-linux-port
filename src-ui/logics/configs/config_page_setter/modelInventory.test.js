@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getInstalledModelBytes, getModelStatus, parseLanguages, reconcileWeights, splitModelRows } from "./modelInventory.js";
+import { getInstalledModelBytes, getModelStatus, localRecognitionModels, parseLanguages, reconcileWeights, splitModelRows } from "./modelInventory.js";
 
 test("inventory retains live progress until the worker is idle and preserves pending deletes", () => {
     const weight = { id: "base", progress: 76, awaiting_idle: true, is_deleting: true };
@@ -49,12 +49,19 @@ test("a speech model is in use when the backend says so, not by a single selecte
     assert.equal(getModelStatus(weight, { in_use: false }), "downloaded");
 });
 
-test("the download-only families get their own rows, never a selectable family's", () => {
+test("the ONNX and llm families get their own rows, never another family's", () => {
     const rows = ["whisper", "transducer", "sensevoice", "llm"].map(family => ({ id: `${family}-1`, family }));
     const split = splitModelRows(rows);
     assert.deepEqual(split.whisper.map(r => r.id), ["whisper-1"]);
     assert.deepEqual([split.transducer, split.sensevoice, split.llm].map(list => list.map(r => r.id)), [["transducer-1"], ["sensevoice-1"], ["llm-1"]]);
     assert.equal(split.speech.length + split.ctranslate2.length, 0);
+});
+
+test("the ONNX speech models are offered with Whisper's, and only they turn the Whisper-only settings off", () => {
+    const [whisper, transducer, sensevoice] = [["base"], ["kanaria"], ["sensevoice-small"]].map(ids => ids.map(id => ({ id })));
+    const ids = selected => localRecognitionModels(whisper, transducer, sensevoice, selected);
+    assert.deepEqual(ids("base").weights.map(w => w.id), ["base", "kanaria", "sensevoice-small"]);
+    assert.deepEqual(["base", "kanaria", "sensevoice-small", undefined].map(id => ids(id).onnx), [false, true, true, false]);
 });
 
 test("the languages field is split on commas, Japanese ones too, blanks dropped", () => {

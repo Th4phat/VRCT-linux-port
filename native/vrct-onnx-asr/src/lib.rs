@@ -43,6 +43,24 @@ impl Model {
         })
     }
 
+    /// The audio lengths (samples) `transcribe` takes: the transducer's recognize.py range; None for
+    /// SenseVoice, which takes any (its output degrades past about 45 s)
+    pub fn samples(&self) -> Option<std::ops::RangeInclusive<usize>> {
+        match self {
+            Model::Transducer(m) => Some(m.samples()),
+            Model::SenseVoice(_) => None,
+        }
+    }
+
+    /// The language codes `transcribe` takes besides "auto" (sensevoice: zh en yue ja ko); none for
+    /// the transducer, which has one language and no input for it
+    pub fn languages(&self) -> Vec<&str> {
+        match self {
+            Model::Transducer(_) => vec![],
+            Model::SenseVoice(m) => m.languages(),
+        }
+    }
+
     /// `language`: None or "auto" to detect, else one of the model's codes (sensevoice: zh en yue ja
     /// ko). `use_itn`: sensevoice's inverse text normalisation (punctuation, digits). The
     /// transducer has one language and neither input, and ignores both.

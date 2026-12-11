@@ -315,7 +315,7 @@ config_page:
         select_transcription_engine:
             engines:
                 Google: "Google"
-                Whisper: "Whisper"
+                Whisper: "Whisper / ONNX"
                 OpenAI_Whisper: "OpenAI Whisper"
                 Groq_Whisper: "Groq Whisper"
                 Deepgram: "Deepgram"
@@ -339,8 +339,8 @@ config_page:
             api_warning: "API engines ignore hint words and send audio to the selected service."
             label: "Transcription Engine Used For Speech Recognition"
         whisper_weight_type:
-            label: "Whisper Model"
-            desc: "Larger models have higher accuracy, but they also consume more CPU or GPU resources.\nEspecially for models larger than medium, it may be difficult or even impossible to use them depending on the performance of your CPU/GPU."
+            label: "Speech Recognition Model"
+            desc: "Larger Whisper models have higher accuracy, but they also consume more CPU or GPU resources.\nEspecially for models larger than medium, it may be difficult or even impossible to use them depending on the performance of your CPU/GPU.\nONNX models (transducers such as Kanaria, and SenseVoice) added in the Models tab are listed too. They run on the CPU and recognize only the languages entered when they were added."
         transcription_compute_device:
             label: "Processing Device Used For AI transcription"
         speech:
@@ -432,7 +432,7 @@ config_page:
         llm_models: "Translation models (LLM, GGUF)"
         add:
             label: "Add a model from Hugging Face"
-            desc: "Enter a repository ID (org/name) or its URL. VRCT shows what it found and the download size before anything large is downloaded. VRCT runs Whisper and M2M100/NLLB models in CTranslate2 format and speech.cpp GGUF models. It does not convert models: a repository with only PyTorch or safetensors weights is refused."
+            desc: "Enter a repository ID (org/name) or its URL. VRCT shows what it found and the download size before anything large is downloaded. VRCT runs Whisper and M2M100/NLLB models in CTranslate2 format, speech.cpp GGUF models, and ONNX speech models (transducers such as Kanaria, and SenseVoice). It does not convert models: a repository with only PyTorch or safetensors weights is refused."
             repo: "Hugging Face repository ID or URL"
             inspect: "Check"
             inspecting: "Checking the repository..."

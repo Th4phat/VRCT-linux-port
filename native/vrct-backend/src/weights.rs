@@ -42,7 +42,7 @@ pub enum Family {
 }
 
 impl Family {
-    /// The weights folder (`weights/<kind>/<id>`) and the settings' name (`<KIND>_WEIGHT_TYPE`)
+    /// The weights folder (`weights/<kind>/<id>`) and the download's routes (`download_<kind>_weight`)
     pub fn kind(self) -> &'static str {
         match self {
             Family::Whisper => "whisper",
@@ -72,17 +72,22 @@ impl Family {
         }
     }
 
+    /// The settings' kind (`<KIND>_WEIGHT_TYPE`, SELECTABLE_<KIND>_WEIGHT_TYPE_LIST/DICT): the ONNX
+    /// speech models are local recognition models as Whisper's are, selected by WHISPER_WEIGHT_TYPE
+    pub fn setting(self) -> &'static str {
+        match self {
+            Family::Transducer | Family::SenseVoice => "whisper",
+            _ => self.kind(),
+        }
+    }
+
     /// VRCT loads its models: they have settings (SELECTABLE_<KIND>_WEIGHT_TYPE_LIST/DICT) and are
     /// offered for selection. A family that does not run is only downloaded, listed and deleted.
     pub fn runs(self) -> bool {
         match self {
-            Family::Whisper | Family::M2m100 | Family::Nllb | Family::Speech => true,
-            // switch point: true once the ONNX transducer runtime is wired in (and its settings added)
-            Family::Transducer => false,
+            Family::Whisper | Family::M2m100 | Family::Nllb | Family::Speech | Family::Transducer | Family::SenseVoice => true,
             // switch point: true once llama.cpp's server is wired in (and its settings added)
             Family::Llm => false,
-            // switch point: true once the SenseVoice ONNX runtime is wired in (and its settings added)
-            Family::SenseVoice => false,
         }
     }
 }
@@ -888,7 +893,7 @@ mod tests {
     }
 
     #[test]
-    fn the_download_only_families_keep_to_their_files_and_languages() {
+    fn the_onnx_and_llm_families_keep_to_their_files_and_languages() {
         let entry = |family: &str, paths: &[&str], extra: &str| {
             let files: Vec<String> = paths.iter().map(|p| format!(r#"{{"path": "{p}", "size": 1, "sha256": "{}"}}"#, "0".repeat(64))).collect();
             parse_catalog(&format!(r#"{{"version": 1, "models": [{{"id": "x", "family": "{family}", "license": "", "repo": "a/b",
@@ -896,7 +901,8 @@ mod tests {
         };
         let transducer = ["onnx/v1/encoder.q8.onnx", "onnx/v1/decoder.onnx", "onnx/v1/joiner.onnx", "onnx/v1/tokens.txt", "onnx/v1/model.json"];
         let m = entry("transducer", &transducer, "").unwrap();
-        assert_eq!((m[0].family.kind(), m[0].family.runs(), m[0].speech_languages.clone()), ("transducer", false, vec!["Japanese".to_string()]));
+        assert_eq!((m[0].family.kind(), m[0].family.setting(), m[0].family.runs(), m[0].speech_languages.clone()),
+                   ("transducer", "whisper", true, vec!["Japanese".to_string()]));
         assert!(entry("transducer", &transducer[1..], "").is_err(), "no encoder");
         assert!(entry("transducer", &[&transducer[..], &["onnx/v1/encoder.onnx"]].concat(), "").is_err(), "two encoders");
         assert!(entry("transducer", &transducer[..3], "").is_err(), "no tokens.txt");
@@ -908,7 +914,8 @@ mod tests {
         assert!(entry("sensevoice", &["model.int8.onnx", "model.onnx", "tokens.txt"], "").is_err(), "two .onnx");
         assert!(entry("sensevoice", &["model.int8.onnx"], "").is_err(), "no tokens.txt");
         assert!(entry("llm", &["m.gguf"], "").unwrap()[0].dir(Path::new("r")).ends_with("weights/llm/x"));
-        assert!(entry("sensevoice", &["m.onnx", "tokens.txt"], "").map(|m| m[0].family.kind()).unwrap() == "sensevoice");
+        assert!(entry("sensevoice", &["m.onnx", "tokens.txt"], "").map(|m| (m[0].family.kind(), m[0].family.setting())).unwrap() == ("sensevoice", "whisper"));
+        assert!(!entry("llm", &["m.gguf"], "").unwrap()[0].family.runs());
     }
 
     #[test]

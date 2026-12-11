@@ -111,6 +111,11 @@ impl SenseVoice {
         Ok(Self { session, fbank, tokens, lfr, neg_mean, inv_stddev, scale, languages, with_itn, without_itn, blank_id })
     }
 
+    /// The language codes of the metadata (lang_<code>) but "auto" and "nospeech"
+    pub fn languages(&self) -> Vec<&str> {
+        self.languages.iter().map(|(code, _)| code.as_str()).filter(|c| !matches!(*c, "auto" | "nospeech")).collect()
+    }
+
     /// One utterance. `language`: "auto" or a code with a lang_<code> id in the metadata (zh en yue
     /// ja ko; sherpa uses 0, auto, for unknown codes, this errors). `use_itn`: punctuation and
     /// digits (with_itn) or not (without_itn).

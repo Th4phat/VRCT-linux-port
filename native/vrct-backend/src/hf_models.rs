@@ -4,8 +4,8 @@
 //!
 //! Requests go to the Models page's source only (HF_ENDPOINT: huggingface.co or a mirror, https),
 //! with no token. Nothing of a repo is run, nothing is converted: VRCT takes CTranslate2's Whisper
-//! and M2M100/NLLB models, speech.cpp's GGUF, ONNX transducers and llama.cpp's GGUF (the last two
-//! are downloaded only until their runtimes are wired in, see weights::Family::runs).
+//! and M2M100/NLLB models, speech.cpp's GGUF, ONNX transducers and SenseVoice, and llama.cpp's GGUF
+//! (downloaded only until its runtime is wired in, see weights::Family::runs).
 use crate::hf_repo::{self, Hub as _, TreeEntry};
 use crate::net::Http;
 use crate::weights;
@@ -162,9 +162,10 @@ struct Kind<'a> {
 /// CTranslate2's Whisper or translator (its config.json's keys), .onnx files a transducer or SenseVoice.
 fn kinds<'a>(hub: &Hub, hf: &str, repo: &str, commit: &str, tree: &'a [TreeEntry], info: &Value) -> Result<Vec<Kind<'a>>, Refused> {
     let pipeline = info["pipeline_tag"].as_str().unwrap_or("");
-    // the repo says it is SenseVoice: its name, tags or card's base_model
+    // the repo says it is SenseVoice: its name, tags or card's base_model ("sense-voice" too, as
+    // sherpa-onnx's exports are named)
     let sensevoice = [json!(repo), info["tags"].clone(), info["cardData"]["base_model"].clone()].iter()
-        .any(|v| v.to_string().to_ascii_lowercase().contains("sensevoice"));
+        .any(|v| says_sensevoice(&v.to_string()));
     let listed: Vec<&TreeEntry> = tree.iter().filter(|e| hf_repo::listed(&e.path)).collect();
     let ggufs: Vec<&TreeEntry> = listed.iter().copied().filter(|e| extension(&e.path) == "gguf").collect();
     if !ggufs.is_empty() {
@@ -221,6 +222,10 @@ fn kinds<'a>(hub: &Hub, hf: &str, repo: &str, commit: &str, tree: &'a [TreeEntry
         return Err(refused("pytorch_only", "PyTorch or safetensors weights only: VRCT does not convert models"));
     }
     Err(refused("unsupported", "no model files VRCT runs"))
+}
+
+fn says_sensevoice(text: &str) -> bool {
+    text.to_ascii_lowercase().replace(['-', '_', ' '], "").contains("sensevoice")
 }
 
 /// The repo's license id ("other": its own, to be read on its page)
@@ -396,6 +401,14 @@ pub fn add(http: &Http, hf: &str, root: &Path, answers: &Value) -> Result<(Strin
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_repo_says_it_is_sensevoice_in_any_spelling() {
+        for name in ["csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17", "FunAudioLLM/SenseVoiceSmall", "x/sense_voice", "[\"sensevoice\"]"] {
+            assert!(super::says_sensevoice(name), "{name}");
+        }
+        assert!(!super::says_sensevoice("k2-fsa/sherpa-onnx-zipformer-ja"));
+    }
+
     #[test]
     fn the_speech_cpp_version_is_the_one_fetched() {
         let version = super::SPEECH_CPP.map(|n| n.to_string()).join(".");
