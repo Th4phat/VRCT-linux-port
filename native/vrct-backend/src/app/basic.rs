@@ -50,10 +50,13 @@ switches! {
     set_enable_send_received_message_to_vrc, set_disable_send_received_message_to_vrc => "SEND_RECEIVED_MESSAGE_TO_VRC";
 }
 
+/// With translation off llama.cpp's server stops (PLaMo 3 Translate 0.8B: 700 MB back); the next
+/// enable starts it again (about 1.5 s). A CTranslate2 model stays loaded, as before.
 pub fn set_disable_translation(app: &App, _: Data) -> Result<Reply> {
     if app.config.get_bool("ENABLE_TRANSLATION") {
         app.config.set("ENABLE_TRANSLATION", json!(false))?;
     }
+    app.model.translator.write().unwrap().llama = None;
     current(app, "ENABLE_TRANSLATION")
 }
 
