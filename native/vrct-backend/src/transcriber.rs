@@ -607,6 +607,9 @@ mod tests {
             eprintln!("{clip} {candidates:?}: {:?}", lines.borrow().last());
             (result, t.take_transcript().map(|t| (t.text, t.language.unwrap())))
         };
+        // two sessions (microphone, speaker) hold one loaded model
+        let load = || match OnnxAsr::load(&kanaria, &kanaria.dir(&root), crate::onnx_asr::THREADS).unwrap() { OnnxAsr { model, .. } => model };
+        assert!(std::sync::Arc::ptr_eq(&load(), &load()), "a second load of a loaded model");
         let heard = |text: &str, language: &str| (Ok(true), Some((text.to_string(), language.to_string())));
         let nothing = (Ok(true), None);
         let unsupported = (Err(Failure { code: "TRANSCRIPTION_LANGUAGE_UNSUPPORTED", stage: "asr" }), None);

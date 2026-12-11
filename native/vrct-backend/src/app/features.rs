@@ -664,7 +664,11 @@ pub fn ctranslate2_weight_ok(app: &App, weight_type: &str) -> bool {
 
 /// An ONNX speech model (transducer, SenseVoice): its files at their sizes and it loads
 fn onnx_loads(m: &weights::CatalogModel, path: &std::path::Path) -> bool {
-    weights::speech_loads(m, path) && crate::onnx_asr::OnnxAsr::load(m, path, 1).map_err(|e| logs::error("load ONNX model", &format!("{e:#}"))).is_ok()
+    // with the sessions' thread count: a model that runs now is not loaded a second time for this check
+    let ok = weights::speech_loads(m, path)
+        && crate::onnx_asr::OnnxAsr::load(m, path, crate::onnx_asr::THREADS).map_err(|e| logs::error("load ONNX model", &format!("{e:#}"))).is_ok();
+    crate::platform::release_freed_memory(); // the check's own copy
+    ok
 }
 
 /// checkWhisperWeight: the local recognition model `weight_type` of the catalog (a Whisper one, or

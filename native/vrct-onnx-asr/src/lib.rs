@@ -72,11 +72,18 @@ impl Model {
     }
 }
 
-/// A CPU session with `threads` intra-op threads (inter-op 1, as VRCT opens sessions)
+/// A CPU session with `threads` intra-op threads (inter-op 1, as VRCT opens sessions). Without
+/// onnxruntime's arena and memory pattern: they keep the largest run's buffers for good (Kanaria q8
+/// after one 30 s utterance: 558 MB against 365 MB), for the same text and CPU time.
 fn session(path: &Path, threads: usize) -> Result<Session> {
     vrct_ocr::init_ort().map_err(|e| anyhow!(e))?;
     fn open(path: &Path, threads: usize) -> ort::Result<Session> {
-        Session::builder()?.with_intra_threads(threads)?.with_inter_threads(1)?.commit_from_file(path)
+        Session::builder()?
+            .with_intra_threads(threads)?
+            .with_inter_threads(1)?
+            .with_execution_providers([ort::ep::CPU::default().with_arena_allocator(false).build()])?
+            .with_memory_pattern(false)?
+            .commit_from_file(path)
     }
     open(path, threads).with_context(|| path.display().to_string())
 }

@@ -103,6 +103,16 @@ pub fn free_space(dir: &std::path::Path) -> Option<u64> {
     (ok != 0).then_some(free)
 }
 
+/// Gives the memory this process freed back to the system. glibc keeps the heap of a dropped model
+/// (Kanaria q8: 358 MB stay, 42 MB after this) and the buffers a model's load leaves behind.
+pub fn release_freed_memory() {
+    // SAFETY: malloc_trim only returns free heap pages
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    unsafe {
+        libc::malloc_trim(0);
+    }
+}
+
 /// The bytes this user may still write on the file system of `dir` (None: not known)
 #[cfg(not(windows))]
 pub fn free_space(dir: &std::path::Path) -> Option<u64> {

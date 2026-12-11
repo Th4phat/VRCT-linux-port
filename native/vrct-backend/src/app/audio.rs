@@ -289,6 +289,7 @@ impl Session {
         let thread = std::thread::Builder::new().name(format!("{}-transcription", kind.label()))
             .spawn(move || send_transcripts(me, kind, generation, gate, recorder, transcriber, flag))?;
         self.transcribing = Some(Running { stop, thread });
+        crate::platform::release_freed_memory(); // what the model's load left behind
         Ok(())
     }
 
@@ -312,6 +313,7 @@ impl Session {
         self.active_device = None;
         self.transcript = false;
         self.energy = false;
+        crate::platform::release_freed_memory(); // the model this session had loaded
         timed_out
     }
 }

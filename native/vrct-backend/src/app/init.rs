@@ -567,6 +567,7 @@ pub fn update_config_settings(app: &App) {
         settings.insert(endpoint.to_string(), result);
     }
     let _ = app.run(200, "initialization_complete", Value::Object(settings));
+    crate::platform::release_freed_memory(); // the models loaded to check them
 }
 
 // ----------------------------------------------------------------------------------- shutdown

@@ -118,6 +118,7 @@ pub fn load_ctranslate2(app: &App) -> Result<()> {
             bail!("{}: not in the PLaMo 3 Translate format (no chat_template.jinja with <|plamo: tags)", m.id);
         }
         let log = root.join("logs").join(format!("llama_server_{}.log", m.id));
+        crate::platform::release_freed_memory(); // the CTranslate2 model before it
         translator.llama = Some(Llama::load(&app.model.resources.llama_exe(), &dir.join(&m.weights.files[0].path), &log)
             .with_context(|| m.id.clone())?);
         return Ok(());

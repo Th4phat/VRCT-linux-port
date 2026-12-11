@@ -7,7 +7,8 @@ use crate::asr::Languages;
 use crate::weights::{CatalogModel, Family};
 use anyhow::{Context, Result};
 use std::ops::Range;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, Weak};
 
 /// As Whisper (vrct-whisper: cpu_threads=4)
 pub const THREADS: usize = 4;
@@ -18,9 +19,14 @@ const SENSEVOICE_MAX_SAMPLES: usize = 40 * 16000;
 /// -0.65 or higher (native/testdata/whisper/audio)
 const NOISE_LOGPROB: f32 = -0.8;
 
+type Shared = Arc<Mutex<vrct_onnx_asr::Model>>;
+/// The models that are loaded now (file, thread count): the microphone's and the speaker's session
+/// share one (a second Kanaria q8 is 330 MB), each run alone; a model is freed with its last session
+static LOADED: Mutex<Vec<(PathBuf, usize, Weak<Mutex<vrct_onnx_asr::Model>>)>> = Mutex::new(Vec::new());
+
 pub struct OnnxAsr {
     pub id: String,
-    model: vrct_onnx_asr::Model,
+    pub(crate) model: Shared,
     /// the catalog's languages (VRCT names)
     languages: Vec<String>,
     /// the shortest and longest audio (samples) one run takes; longer goes in pieces
@@ -74,8 +80,21 @@ impl OnnxAsr {
             .with_context(|| format!("{}: no .onnx in its catalog entry", m.id))?;
         let (folder, file) = onnx.rsplit_once('/').unwrap_or(("", onnx));
         let dir = folder.split('/').filter(|p| !p.is_empty()).fold(dir.to_path_buf(), |d, p| d.join(p));
-        let model = vrct_onnx_asr::Model::load(m.family.name(), &dir, file, threads).with_context(|| format!("{}: {}", m.id, dir.display()))?;
-        let (min, max) = match model.samples() {
+        // held over the load: a session that starts meanwhile waits and takes this one
+        let mut loaded = LOADED.lock().unwrap_or_else(|e| e.into_inner());
+        loaded.retain(|(_, _, model)| model.strong_count() > 0);
+        let shared = loaded.iter().find(|(path, n, _)| *path == dir.join(file) && *n == threads).and_then(|(_, _, model)| model.upgrade());
+        let model = match shared {
+            Some(model) => model,
+            None => {
+                let model = vrct_onnx_asr::Model::load(m.family.name(), &dir, file, threads).with_context(|| format!("{}: {}", m.id, dir.display()))?;
+                let model = Arc::new(Mutex::new(model));
+                loaded.push((dir.join(file), threads, Arc::downgrade(&model)));
+                model
+            }
+        };
+        drop(loaded);
+        let (min, max) = match model.lock().unwrap_or_else(|e| e.into_inner()).samples() {
             Some(range) => (*range.start(), *range.end()),
             None => (0, SENSEVOICE_MAX_SAMPLES),
         };
@@ -84,7 +103,7 @@ impl OnnxAsr {
 
     /// The code the model takes for a candidate language (fit), None when it does not take it
     pub fn code(&self, table: &Languages, language: &str, country: &str) -> Option<String> {
-        fit(&self.languages, &self.model.languages(), table, language, country)
+        fit(&self.languages, &self.model.lock().unwrap_or_else(|e| e.into_inner()).languages(), table, language, country)
     }
 
     /// One utterance (16 kHz mono): its text ("" when nothing was heard) and the language the
@@ -101,7 +120,7 @@ impl OnnxAsr {
         for piece in pieces(audio.len(), self.max) {
             count += 1;
             // inverse text normalisation: punctuation and digits, as Whisper writes
-            let t = self.model.transcribe(&audio[piece], language, true)?;
+            let t = self.model.lock().unwrap_or_else(|e| e.into_inner()).transcribe(&audio[piece], language, true)?;
             heard = heard.or(t.language.clone().filter(|l| l != "nospeech"));
             if !nothing_heard(&t) {
                 texts.push(t.text);
