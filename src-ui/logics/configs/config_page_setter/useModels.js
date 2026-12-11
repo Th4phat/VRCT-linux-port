@@ -15,6 +15,11 @@ const queues = { [deletePath]: [], [cancelPath]: [] };
 const catalogAtom = atom([]);
 const listAtom = atom([]);
 const sourceAtom = atom({ value: "", state: "loading" });
+// The add form: idle | inspecting | found (the repo's kinds and files) | adding; error: {reason, detail}
+const addAtom = atom({ state: "idle" });
+const addPaths = ["/run/inspect_hf_model", "/run/add_hf_model"];
+const removeCustomPath = "/delete/data/custom_model";
+const kinds = ["whisper", "ctranslate2", "speech", "transducer", "sensevoice", "llm"];
 
 export const useRefreshModelListOnOpen = () => {
     const { currentIsOpenedConfigPage } = useIsOpenedConfigPage();
@@ -37,21 +42,29 @@ export const useModels = () => {
     const { currentWhisperWeightTypeStatus, updateWhisperWeightTypeStatus } = getStoreHook("WhisperWeightTypeStatus")();
     const { currentCTranslate2WeightTypeStatus, updateCTranslate2WeightTypeStatus } = getStoreHook("CTranslate2WeightTypeStatus")();
     const { currentSpeechWeightTypeStatus, updateSpeechWeightTypeStatus } = getStoreHook("SpeechWeightTypeStatus")();
-    const weights = [...currentWhisperWeightTypeStatus.data, ...currentCTranslate2WeightTypeStatus.data, ...currentSpeechWeightTypeStatus.data];
+    const { currentTransducerWeightTypeStatus, updateTransducerWeightTypeStatus } = getStoreHook("TransducerWeightTypeStatus")();
+    const { currentSenseVoiceWeightTypeStatus, updateSenseVoiceWeightTypeStatus } = getStoreHook("SenseVoiceWeightTypeStatus")();
+    const { currentLlmWeightTypeStatus, updateLlmWeightTypeStatus } = getStoreHook("LlmWeightTypeStatus")();
+    const [adding, setAdding] = useAtom(addAtom);
+    const weights = [...currentWhisperWeightTypeStatus.data, ...currentCTranslate2WeightTypeStatus.data, ...currentSpeechWeightTypeStatus.data,
+        ...currentTransducerWeightTypeStatus.data, ...currentSenseVoiceWeightTypeStatus.data, ...currentLlmWeightTypeStatus.data];
+    const updaters = { whisper: updateWhisperWeightTypeStatus, speech: updateSpeechWeightTypeStatus, ctranslate2: updateCTranslate2WeightTypeStatus,
+        transducer: updateTransducerWeightTypeStatus, sensevoice: updateSenseVoiceWeightTypeStatus, llm: updateLlmWeightTypeStatus };
 
     const refresh = () => send(listPath);
+    // After a model is added or removed: the lists every screen reads
+    const refreshCatalog = () => {
+        send("/get/data/model_catalog");
+        send("/get/data/selectable_speech_language_models");
+        refresh();
+    };
     const receiveList = rows => {
         setList(rows);
-        const { whisper, speech, ctranslate2 } = splitModelRows(rows);
-        updateWhisperWeightTypeStatus(old => reconcileWeights(old.data, whisper));
-        updateSpeechWeightTypeStatus(old => reconcileWeights(old.data, speech));
-        updateCTranslate2WeightTypeStatus(old => reconcileWeights(old.data, ctranslate2));
+        Object.entries(splitModelRows(rows)).forEach(([kind, kindRows]) => updaters[kind](old => reconcileWeights(old.data, kindRows)));
     };
     const patchWeight = (id, patch) => {
         const apply = old => old.data.map(item => item.id === id ? { ...item, ...patch } : item);
-        updateWhisperWeightTypeStatus(apply);
-        updateCTranslate2WeightTypeStatus(apply);
-        updateSpeechWeightTypeStatus(apply);
+        Object.values(updaters).forEach(update => update(apply));
     };
     const dispatchNext = async path => {
         const id = queues[path][0];
@@ -82,6 +95,28 @@ export const useModels = () => {
         finishRequest(deletePath);
         refresh();
     };
+    const inspect = async text => {
+        setAdding({ state: "inspecting" });
+        if (!await send("/run/inspect_hf_model", text)) setAdding({ state: "idle", error: { reason: "request" } });
+    };
+    const receiveInspected = found => setAdding({ state: "found", found });
+    const add = async answers => {
+        setAdding(old => ({ ...old, state: "adding", error: null }));
+        if (!await send("/run/add_hf_model", answers)) setAdding(old => ({ ...old, state: "found", error: { reason: "request" } }));
+    };
+    const receiveAdded = () => {
+        setAdding({ state: "idle" });
+        refreshCatalog();
+    };
+    const cancelAdd = () => setAdding({ state: "idle" });
+    const removeCustom = async id => {
+        patchWeight(id, { is_deleting: true, error: null });
+        if (!await send(removeCustomPath, id)) patchWeight(id, { is_deleting: false, error: "error_request" });
+    };
+    const receiveRemovedCustom = rows => {
+        receiveList(rows);
+        refreshCatalog();
+    };
     const receiveSource = value => setSource({ value, state: "ok" });
     const saveSource = async value => {
         setSource(old => ({ ...old, state: "pending" }));
@@ -96,6 +131,17 @@ export const useModels = () => {
             setSource(old => ({ ...old, state }));
             return true;
         }
+        if (addPaths.includes(endpoint)) {
+            const error = { reason: details?.reason ?? "request", detail: details?.detail };
+            setAdding(old => ({ ...old, state: endpoint === "/run/add_hf_model" ? "found" : "idle", error }));
+            return true;
+        }
+        if (endpoint === removeCustomPath) {
+            const error = { WEIGHT_IN_USE: "error_in_use", WEIGHT_DELETE_FAILED: "error_delete" }[error_code] ?? "error_request";
+            patchWeight(result?.data, { is_deleting: false, error });
+            refresh();
+            return true;
+        }
         if (endpoint === deletePath || endpoint === cancelPath) {
             let error = "error_request";
             if (error_code === "WEIGHT_IN_USE") error = "error_in_use";
@@ -104,18 +150,20 @@ export const useModels = () => {
             refresh();
             return true;
         }
-        if (endpoint === "/run/download_whisper_weight" || endpoint === "/run/download_ctranslate2_weight" || endpoint === "/run/download_speech_weight") {
+        if (kinds.some(kind => endpoint === `/run/download_${kind}_weight`)) {
             refresh(); // A rejected start has no worker to send a terminal push.
         }
-        if (endpoint === "/run/error_whisper_weight" || endpoint === "/run/error_ctranslate2_weight" || endpoint === "/run/error_speech_weight") {
+        if (kinds.some(kind => endpoint === `/run/error_${kind}_weight`)) {
             const reason = ["network", "sha256", "disk_space"].includes(details?.reason) ? details.reason : "download";
             patchWeight(details?.weight_type, { error: `error_${reason}`, progress: null, is_pending: false, awaiting_idle: true });
             refresh();
-            // The existing notification also informs users on other screens.
+            // The existing notification also informs users on other screens; the row's error is enough for the others.
+            return error_code === "WEIGHT_DOWNLOAD";
         }
         return false;
     };
 
     return { catalog, list, source, weights, refresh, receiveCatalog, receiveList, receiveDeleted, receiveCanceled, cancel, remove,
-        receiveSource, saveSource, receiveError, awaitingIdle: weights.some(item => item.awaiting_idle) };
+        receiveSource, saveSource, receiveError, awaitingIdle: weights.some(item => item.awaiting_idle),
+        adding, inspect, receiveInspected, add, receiveAdded, cancelAdd, removeCustom, receiveRemovedCustom };
 };

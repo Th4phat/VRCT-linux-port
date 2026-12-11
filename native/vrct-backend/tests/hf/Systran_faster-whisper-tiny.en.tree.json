@@ -1,0 +1,44 @@
+[
+ {
+  "type": "file",
+  "oid": "c7d9f3332a950355d5a77d85000f05e6f45435ea",
+  "size": 1477,
+  "path": ".gitattributes"
+ },
+ {
+  "type": "file",
+  "oid": "274935f9e69738f32b157a5572d8940122d27417",
+  "size": 1323,
+  "path": "README.md"
+ },
+ {
+  "type": "file",
+  "oid": "4065bb3bed375b176d5465be117d2d202e210434",
+  "size": 2317,
+  "path": "config.json"
+ },
+ {
+  "type": "file",
+  "oid": "c390061331454be019b6b2e72f2995f09d6dec4f",
+  "size": 75537502,
+  "lfs": {
+   "oid": "1a5afae06a4db91c975c9a9d78be5cc110ee4ea022ad57d55492e4550e936b2a",
+   "size": 75537502,
+   "pointerSize": 133
+  },
+  "xetHash": "dc8d6759b5ee4be73e674a434ac73432b4cbc5027e8c2d86a24acda5e332001f",
+  "path": "model.bin"
+ },
+ {
+  "type": "file",
+  "oid": "15d7bdf9ba25718ca2504eec6a8f02bc55af0a6a",
+  "size": 2128466,
+  "path": "tokenizer.json"
+ },
+ {
+  "type": "file",
+  "oid": "ee695b8d3e3c10d488304e04468efec4ca27554a",
+  "size": 422309,
+  "path": "vocabulary.txt"
+ }
+]

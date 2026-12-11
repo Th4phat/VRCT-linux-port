@@ -7,6 +7,8 @@ pub mod config;
 pub mod devices;
 pub mod errors;
 pub mod hf_cache;
+pub mod hf_models;
+pub mod hf_repo;
 pub mod ime_data;
 pub mod ipc;
 pub mod keywords;

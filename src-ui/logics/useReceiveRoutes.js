@@ -149,6 +149,9 @@ export const STATIC_ROUTE_META_LIST = [
     { endpoint: "/run/cancel_weight_download", ns: configs, hook_name: "useModels", method_name: "receiveCanceled" },
     { endpoint: "/get/data/hf_endpoint", ns: configs, hook_name: "useModels", method_name: "receiveSource" },
     { endpoint: "/set/data/hf_endpoint", ns: configs, hook_name: "useModels", method_name: "receiveSource" },
+    { endpoint: "/run/inspect_hf_model", ns: configs, hook_name: "useModels", method_name: "receiveInspected" },
+    { endpoint: "/run/add_hf_model", ns: configs, hook_name: "useModels", method_name: "receiveAdded" },
+    { endpoint: "/delete/data/custom_model", ns: configs, hook_name: "useModels", method_name: "receiveRemovedCustom" },
 
     // // Not Implemented.
     { endpoint: "/run/shutdown", ns: null, hook_name: null, method_name: null }, // Not implemented on UI.

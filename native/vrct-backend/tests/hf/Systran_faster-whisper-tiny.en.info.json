@@ -1,0 +1,27 @@
+{
+ "id": "Systran/faster-whisper-tiny.en",
+ "sha": "0d3d19a32d3338f10357c0889762bd8d64bbdeba",
+ "gated": false,
+ "private": false,
+ "disabled": false,
+ "pipeline_tag": "automatic-speech-recognition",
+ "library_name": "ctranslate2",
+ "tags": [
+  "ctranslate2",
+  "audio",
+  "automatic-speech-recognition",
+  "en",
+  "license:mit",
+  "region:us"
+ ],
+ "cardData": {
+  "license": "mit",
+  "language": [
+   "en"
+  ],
+  "tags": [
+   "audio",
+   "automatic-speech-recognition"
+  ]
+ }
+}

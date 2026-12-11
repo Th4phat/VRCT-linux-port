@@ -631,6 +631,31 @@ export const SETTINGS_ARRAY = [
         logics_template_id: "weight_download_status",
         base_endpoint_name: "speech_weight",
     },
+    // Families VRCT downloads but does not run yet: only the Models page reads these, no selector.
+    {
+        Category: "Transcription",
+        Base_Name: "TransducerWeightTypeStatus",
+        default_value: [],
+        ui_template_id: "list",
+        logics_template_id: "weight_download_status",
+        base_endpoint_name: "transducer_weight",
+    },
+    {
+        Category: "Transcription",
+        Base_Name: "SenseVoiceWeightTypeStatus",
+        default_value: [],
+        ui_template_id: "list",
+        logics_template_id: "weight_download_status",
+        base_endpoint_name: "sensevoice_weight",
+    },
+    {
+        Category: "Translation",
+        Base_Name: "LlmWeightTypeStatus",
+        default_value: [],
+        ui_template_id: "list",
+        logics_template_id: "weight_download_status",
+        base_endpoint_name: "llm_weight",
+    },
     {
         Category: "Transcription",
         Base_Name: "SpeechLanguageModels",

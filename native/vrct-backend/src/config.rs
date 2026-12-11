@@ -543,13 +543,7 @@ impl Config {
             save_due: Condvar::new(),
             file_lock: Mutex::new(()),
         }));
-        // the catalog's models, the user's too (weights::load_user_catalog), so a saved one is accepted
-        for kind in ["whisper", "ctranslate2", "speech"] {
-            let ids: Vec<&str> = crate::weights::catalog().iter().filter(|m| m.family.kind() == kind).map(|m| m.id.as_str()).collect();
-            let upper = kind.to_uppercase();
-            config.put(&format!("SELECTABLE_{upper}_WEIGHT_TYPE_LIST"), json!(ids));
-            config.put(&format!("SELECTABLE_{upper}_WEIGHT_TYPE_DICT"), Value::Object(ids.iter().map(|id| (id.to_string(), json!(false))).collect()));
-        }
+        config.refresh_models();
         let weak = Arc::downgrade(&config.0);
         std::thread::Builder::new().name("config_save".into()).spawn(move || Config::saver(weak)).expect("config saver");
         config
@@ -627,6 +621,21 @@ impl Config {
     /// Internal state not checked (the dynamically built lists and statuses: SELECTABLE_*)
     pub fn put(&self, name: &str, value: Value) {
         self.0.values.lock().unwrap()[schema().1[name]] = value;
+    }
+
+    /// SELECTABLE_<KIND>_WEIGHT_TYPE_LIST/DICT from the catalog as it is now (the user's models too,
+    /// weights::load_user_catalog), so a saved or just added one is accepted; a model kept keeps its
+    /// installed flag, a new one is not installed. Only the families that run (Family::runs) have them.
+    pub fn refresh_models(&self) {
+        for kind in ["whisper", "ctranslate2", "speech"] {
+            let ids: Vec<&str> = crate::weights::catalog().iter().filter(|m| m.family.kind() == kind && m.family.runs())
+                .map(|m| m.id.as_str()).collect();
+            let upper = kind.to_uppercase();
+            let dict = format!("SELECTABLE_{upper}_WEIGHT_TYPE_DICT");
+            let old = self.get(&dict);
+            self.put(&format!("SELECTABLE_{upper}_WEIGHT_TYPE_LIST"), json!(ids));
+            self.put(&dict, Value::Object(ids.iter().map(|id| (id.to_string(), json!(old[*id] == true))).collect()));
+        }
     }
 
     /// `config.NAME[key] = value` on a mutable-tracked dict (the statuses): not checked, not saved

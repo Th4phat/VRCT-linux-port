@@ -1,0 +1,50 @@
+[
+ {
+  "type": "file",
+  "oid": "c7d9f3332a950355d5a77d85000f05e6f45435ea",
+  "size": 1477,
+  "path": ".gitattributes"
+ },
+ {
+  "type": "file",
+  "oid": "f869ca93773f999668bce8c97e08862c5cd68794",
+  "size": 1218,
+  "path": "README.md"
+ },
+ {
+  "type": "file",
+  "oid": "d9c1203009908d42a3f92da93e2dd035084dd18c",
+  "size": 158,
+  "path": "config.json"
+ },
+ {
+  "type": "file",
+  "oid": "6aee1bb9e00dd16d99ec21c3286cb16334d603c8",
+  "size": 490667638,
+  "lfs": {
+   "oid": "6c8ef4e814a02d5947ab80710f93f3d4e776bf4b668ab3bb7996ff050b69d111",
+   "size": 490667638,
+   "pointerSize": 134
+  },
+  "xetHash": "4525b3612b6e87a1d542be04639ce513c03568ee5654351b3064891adeae87ff",
+  "path": "model.bin"
+ },
+ {
+  "type": "file",
+  "oid": "82313acd71829d2084159679a4429a72d445d6a8",
+  "size": 1159930,
+  "path": "shared_vocabulary.txt"
+ },
+ {
+  "type": "file",
+  "oid": "742688c85a5bef9e7b79b4861bf5f9e41a86dea3",
+  "size": 2423393,
+  "lfs": {
+   "oid": "d8f7c76ed2a5e0822be39f0a4f95a55eb19c78f4593ce609e2edbc2aea4d380a",
+   "size": 2423393,
+   "pointerSize": 132
+  },
+  "xetHash": "f6b2432001389a6f9cf27f1c43eb78d76058160a55141878a525c4de67c37fe0",
+  "path": "spm.128k.model"
+ }
+]

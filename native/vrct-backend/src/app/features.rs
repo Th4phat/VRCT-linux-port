@@ -673,6 +673,15 @@ pub fn speech_model_ok(app: &App, m: &weights::CatalogModel) -> bool {
     weights::check(&m.dir(&app.config.env().path_local), &|p| weights::local_files_ok(m, p) && weights::speech_loads(m, p))
 }
 
+/// Installed: SELECTABLE_<KIND>_WEIGHT_TYPE_DICT; a family that does not run yet (Family::runs) has
+/// none, its files are checked as speech.cpp's are (each at its size, a .gguf starting with "GGUF")
+fn installed(app: &App, m: &weights::CatalogModel) -> bool {
+    if !m.family.runs() {
+        return speech_model_ok(app, m);
+    }
+    app.config.get(&format!("SELECTABLE_{}_WEIGHT_TYPE_DICT", m.family.kind().to_uppercase()))[&m.id] == json!(true)
+}
+
 /// DownloadCTranslate2 / DownloadWhisper.progressBar's throttle: at 100 %, 1 % more, or 0.5 s later
 struct Progress {
     last: Mutex<(f64, Option<Instant>)>,
@@ -732,6 +741,9 @@ pub fn download_weight(app: &App, kind: &'static str, weight_type: &str, wait: b
     let (title, code) = match kind {
         "whisper" => ("Whisper", "WEIGHT_WHISPER_DOWNLOAD"),
         "speech" => ("speech.cpp", "WEIGHT_SPEECH_DOWNLOAD"),
+        "transducer" => ("Transducer", "WEIGHT_DOWNLOAD"),
+        "llm" => ("LLM", "WEIGHT_DOWNLOAD"),
+        "sensevoice" => ("SenseVoice", "WEIGHT_DOWNLOAD"),
         _ => ("CTranslate2", "WEIGHT_CTRANSLATE2_DOWNLOAD"),
     };
     let Some(m) = weights::model(weight_type).filter(|m| m.family.kind() == kind) else {
@@ -773,8 +785,8 @@ pub fn download_weight(app: &App, kind: &'static str, weight_type: &str, wait: b
         let endpoint = app.config.get_str("HF_ENDPOINT");
         let loads: &dyn Fn(&std::path::Path) -> bool = match kind {
             "whisper" => &whisper_loads,
-            "speech" => &|p| weights::speech_loads(m, p),
-            _ => &ct2_loads,
+            "ctranslate2" => &ct2_loads,
+            _ => &|p| weights::speech_loads(m, p),
         };
         let outcome = run_until_settled(&app.model.downloads, &m.id, &cancel, || {
             weights::download_model(&app.model.http, endpoint.trim_end_matches('/'), &app.config.env().path_local, m,
@@ -784,12 +796,14 @@ pub fn download_weight(app: &App, kind: &'static str, weight_type: &str, wait: b
             weights::Outcome::Done => {
                 let ok = match kind {
                     "whisper" => whisper_weight_ok(&app, &m.id),
-                    "speech" => speech_weight_ok(&app, &m.id),
-                    _ => ctranslate2_weight_ok(&app, &m.id),
+                    "ctranslate2" => ctranslate2_weight_ok(&app, &m.id),
+                    _ => speech_model_ok(&app, m),
                 };
                 if ok {
-                    let dict = format!("SELECTABLE_{}_WEIGHT_TYPE_DICT", kind.to_uppercase());
-                    app.config.put_item(&dict, &m.id, json!(true));
+                    if m.family.runs() {
+                        let dict = format!("SELECTABLE_{}_WEIGHT_TYPE_DICT", kind.to_uppercase());
+                        app.config.put_item(&dict, &m.id, json!(true));
+                    }
                     let _ = app.run(200, &format!("downloaded_{kind}_weight"), json!(m.id));
                 } else {
                     // the catalog's files that do not load
@@ -825,12 +839,28 @@ pub fn download_speech_weight(app: &App, data: Data) -> Result<Reply> {
     Ok(Reply::ok(true))
 }
 
+pub fn download_transducer_weight(app: &App, data: Data) -> Result<Reply> {
+    download_weight(app, "transducer", &py_str(&data_or_null(data)), false);
+    Ok(Reply::ok(true))
+}
+
+pub fn download_llm_weight(app: &App, data: Data) -> Result<Reply> {
+    download_weight(app, "llm", &py_str(&data_or_null(data)), false);
+    Ok(Reply::ok(true))
+}
+
+pub fn download_sensevoice_weight(app: &App, data: Data) -> Result<Reply> {
+    download_weight(app, "sensevoice", &py_str(&data_or_null(data)), false);
+    Ok(Reply::ok(true))
+}
+
 /// The catalog: the models that can be downloaded (`size`: the bytes of all their files; `languages`:
-/// of the speech.cpp models, the languages they recognize)
+/// of the speech.cpp, transducer and llm models, their languages; `custom`: the user's own)
 pub fn get_model_catalog(_: &App, _: Data) -> Result<Reply> {
     Ok(Reply::ok(weights::catalog().iter().map(|m| {
-        let mut model = json!({"id": m.id, "family": m.family.name(), "size": m.size(), "license": m.license, "repo": m.weights.repo});
-        if m.family == weights::Family::Speech {
+        let mut model = json!({"id": m.id, "family": m.family.name(), "size": m.size(), "license": m.license, "repo": m.weights.repo,
+                               "custom": weights::is_user_model(&m.id)});
+        if !m.speech_languages.is_empty() {
             model["languages"] = json!(m.speech_languages);
         }
         model
@@ -857,6 +887,9 @@ fn folder_usage(dir: &std::path::Path) -> (u64, bool) {
 /// The model is the one its family's setting selects; a speech.cpp model is in use while
 /// SPEECH_LANGUAGE_MODELS names it for a language
 fn in_use(app: &App, m: &weights::CatalogModel) -> bool {
+    if !m.family.runs() {
+        return false;
+    }
     if m.family == weights::Family::Speech {
         return app.config.get("SPEECH_LANGUAGE_MODELS").as_object().is_some_and(|t| t.values().any(|v| *v == m.id));
     }
@@ -869,11 +902,10 @@ fn model_list(app: &App) -> Value {
     let root = &app.config.env().path_local;
     let downloads = app.model.downloads.lock().unwrap();
     Value::Array(weights::catalog().iter().map(|m| {
-        let upper = m.family.kind().to_uppercase();
         let (bytes, partial) = folder_usage(&m.dir(root));
         json!({
             "id": m.id, "family": m.family.name(), "bytes": bytes,
-            "installed": app.config.get(&format!("SELECTABLE_{upper}_WEIGHT_TYPE_DICT"))[&m.id] == json!(true),
+            "installed": installed(app, m),
             "partial": partial,
             "in_use": in_use(app, m),
             "downloading": downloads.contains_key(&m.id),
@@ -902,13 +934,68 @@ pub fn delete_model(app: &App, data: Data) -> Result<Reply> {
         let dir = m.dir(&app.config.env().path_local);
         let removed = if dir.exists() { std::fs::remove_dir_all(&dir) } else { Ok(()) };
         // part of it may be gone: not installed either way
-        app.config.put_item(&format!("SELECTABLE_{upper}_WEIGHT_TYPE_DICT"), &m.id, json!(false));
+        if m.family.runs() {
+            app.config.put_item(&format!("SELECTABLE_{upper}_WEIGHT_TYPE_DICT"), &m.id, json!(false));
+        }
         if let Err(e) = removed {
             logs::error("delete weight", &format!("{}: {e}", dir.display()));
             return Ok(errors::error_response("WEIGHT_DELETE_FAILED", data, Some(json!({"error": e.to_string()})), None));
         }
     }
     ipc::log(format!("Weight deleted: {}", m.id));
+    Ok(Reply::ok(model_list(app)))
+}
+
+fn add_refused(data: Value, r: crate::hf_models::Refused) -> Reply {
+    logs::error("add model", &r.detail);
+    errors::error_response("WEIGHT_ADD_FAILED", data, Some(json!({"reason": r.reason, "detail": r.detail})), None)
+}
+
+fn hf_endpoint(app: &App) -> String {
+    app.config.get_str("HF_ENDPOINT").trim_end_matches('/').to_string()
+}
+
+/// What a Hugging Face repo (`data`: its id or URL) holds that VRCT can take (hf_models::inspect)
+pub fn inspect_hf_model(app: &App, data: Data) -> Result<Reply> {
+    let data = data_or_null(data);
+    Ok(match crate::hf_models::inspect(&app.model.http, &hf_endpoint(app), data.as_str().unwrap_or("")) {
+        Ok(found) => Reply::ok(found),
+        Err(r) => add_refused(data, r),
+    })
+}
+
+/// Adds the model chosen after inspect_hf_model to the user's catalog (hf_models::add), then
+/// starts its download: answers {id, kind}
+pub fn add_hf_model(app: &App, data: Data) -> Result<Reply> {
+    let data = data_or_null(data);
+    Ok(match crate::hf_models::add(&app.model.http, &hf_endpoint(app), &app.config.env().path_local, &data) {
+        Ok((id, kind)) => {
+            app.config.refresh_models();
+            ipc::log(format!("Custom model added: {id}"));
+            download_weight(app, kind, &id, false);
+            Reply::ok(json!({"id": id, "kind": kind}))
+        }
+        Err(r) => add_refused(data, r),
+    })
+}
+
+/// Removes a model of the user's catalog: its files as delete_model does (not one selected nor
+/// downloading), then its entry. Answers the model list.
+pub fn delete_custom_model(app: &App, data: Data) -> Result<Reply> {
+    let data = data_or_null(data);
+    let id = py_str(&data);
+    if !weights::is_user_model(&id) {
+        return Ok(errors::error("WEIGHT_UNKNOWN", data));
+    }
+    let reply = delete_model(app, Some(data.clone()))?;
+    if reply.status != 200 {
+        return Ok(reply);
+    }
+    if let Err(e) = weights::remove_user_model(&app.config.env().path_local, &id) {
+        return Ok(add_refused(data, crate::hf_models::Refused { reason: "catalog_file", detail: format!("{e:#}") }));
+    }
+    app.config.refresh_models();
+    ipc::log(format!("Custom model removed: {id}"));
     Ok(Reply::ok(model_list(app)))
 }
 

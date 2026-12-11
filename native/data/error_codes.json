@@ -225,6 +225,22 @@
    "user_action_required": false
   },
   {
+   "code": "WEIGHT_DOWNLOAD",
+   "has_metadata": true,
+   "category": "weight",
+   "message": "Model download error",
+   "severity": "error",
+   "user_action_required": true
+  },
+  {
+   "code": "WEIGHT_ADD_FAILED",
+   "has_metadata": true,
+   "category": "weight",
+   "message": "The model could not be added",
+   "severity": "error",
+   "user_action_required": true
+  },
+  {
    "code": "WEIGHT_IN_USE",
    "has_metadata": true,
    "category": "weight",

@@ -585,6 +585,10 @@ fn release_zip(out: &Path) -> Result<()> {
     Ok(())
 }
 
+// shared with the backend's "add a model" (the same listing and hashing)
+#[path = "../../vrct-backend/src/hf_repo.rs"]
+mod hf_repo;
+
 #[derive(Deserialize)]
 struct HfRevision {
     sha: String,
@@ -604,51 +608,36 @@ struct HfLfs {
     oid: String,
 }
 
+struct Ureq;
+
+impl hf_repo::Hub for Ureq {
+    fn tree(&self, url: &str) -> Result<Vec<hf_repo::TreeEntry>> {
+        let tree: Vec<HfTreeEntry> = ureq::get(url).call()?.into_json()?;
+        Ok(tree.into_iter().map(|e| hf_repo::TreeEntry { kind: e.kind, path: e.path, size: e.size, lfs_oid: e.lfs.map(|l| l.oid) }).collect())
+    }
+
+    fn bytes(&self, url: &str) -> Result<Vec<u8>> {
+        let mut body = vec![];
+        ureq::get(url).call()?.into_reader().read_to_end(&mut body)?;
+        Ok(body)
+    }
+}
+
 /// The files of a Hugging Face repo at a commit, for native/data/model_catalog.json: `revision`
 /// (a branch or a commit) is resolved to its commit; a large file's SHA-256 is the LFS oid, a small
 /// one is downloaded and hashed. `only`: those of these files the repo has, else every file but README.md,
 /// .gitattributes and pickles. Printed as JSON.
-/// ponytail: the tree's first page only (1000 entries), refused beyond it.
 fn model_catalog_files(repo: &str, revision: &str, only: Option<Vec<String>>) -> Result<()> {
     let hf = "https://huggingface.co";
-    let commit = ureq::get(&format!("{hf}/api/models/{repo}/revision/{revision}")).call()?.into_json::<HfRevision>()?.sha;
-    if commit.len() != 40 || !commit.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
-        bail!("{repo}@{revision}: unexpected commit {commit}");
-    }
-    let tree: Vec<HfTreeEntry> = ureq::get(&format!("{hf}/api/models/{repo}/tree/{commit}?recursive=true")).call()?.into_json()?;
-    if tree.len() >= 1000 {
-        bail!("{repo}: 1000 entries or more, the tree is paged");
-    }
-    let pickle = |p: &str| {
-        let ext = Path::new(p).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-        ["pt", "pth", "pkl", "pickle", "ckpt"].contains(&ext.as_str()) || (ext == "bin" && p != "model.bin")
-    };
-    let mut files = vec![];
-    for e in tree.iter().filter(|e| e.kind == "file") {
-        let wanted = match &only {
-            Some(only) => only.contains(&e.path),
-            None => !matches!(e.path.as_str(), "README.md" | ".gitattributes") && !pickle(&e.path),
-        };
-        if !wanted {
-            continue;
-        }
-        // written into JSON as it is
-        if !e.path.bytes().all(|b| b.is_ascii_graphic() && b != b'"' && b != b'\\') {
-            bail!("{repo}: unexpected file name {:?}", e.path);
-        }
-        let sha256 = match &e.lfs {
-            Some(lfs) => lfs.oid.clone(),
-            None => {
-                let mut body = vec![];
-                ureq::get(&format!("{hf}/{repo}/resolve/{commit}/{}", e.path)).call()?.into_reader().read_to_end(&mut body)?;
-                if body.len() as u64 != e.size {
-                    bail!("{repo}/{}: {} bytes, the tree says {}", e.path, body.len(), e.size);
-                }
-                format!("{:x}", Sha256::digest(&body))
-            }
-        };
-        files.push(format!("{{\"path\": \"{}\", \"size\": {}, \"sha256\": \"{sha256}\"}}", e.path, e.size));
-    }
+    let sha = ureq::get(&hf_repo::info_url(hf, repo, revision)).call()?.into_json::<HfRevision>()?.sha;
+    let commit = hf_repo::commit(repo, revision, &sha)?;
+    let tree = hf_repo::files(&Ureq, hf, repo, &commit)?;
+    let wanted: Vec<_> = tree.iter().filter(|e| match &only {
+        Some(only) => only.contains(&e.path),
+        None => hf_repo::listed(&e.path),
+    }).collect();
+    let files: Vec<String> = hf_repo::hashed(&Ureq, hf, repo, &commit, &wanted)?.iter()
+        .map(|f| format!("{{\"path\": \"{}\", \"size\": {}, \"sha256\": \"{}\"}}", f.path, f.size, f.sha256)).collect();
     println!("{{\"repo\": \"{repo}\", \"revision\": \"{commit}\", \"files\": [{}]}}", files.join(", "));
     Ok(())
 }

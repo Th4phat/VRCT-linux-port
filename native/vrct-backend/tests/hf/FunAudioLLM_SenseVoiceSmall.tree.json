@@ -1,0 +1,212 @@
+[
+ {
+  "type": "directory",
+  "oid": "42b9d4ff873dce535cc09aeac401230df001aff4",
+  "size": 0,
+  "path": "example"
+ },
+ {
+  "type": "directory",
+  "oid": "6b1eeef560cac9c941162cb6ee1c27a58baa18ce",
+  "size": 0,
+  "path": "image"
+ },
+ {
+  "type": "file",
+  "oid": "1ab759b35e8c85fde0b550ab0696a5818abd99c8",
+  "size": 1629,
+  "path": ".gitattributes"
+ },
+ {
+  "type": "file",
+  "oid": "21ccb8d3bd78b977f6915ec907f866a217406c6a",
+  "size": 11952,
+  "path": "README.md"
+ },
+ {
+  "type": "file",
+  "oid": "67a2c6032c5cd767b1a1d1fb6844e2efda93d660",
+  "size": 15200,
+  "path": "README_ja.md"
+ },
+ {
+  "type": "file",
+  "oid": "97475dec58ce34bba735d317d304ea8f7323f83c",
+  "size": 9603,
+  "path": "README_zh.md"
+ },
+ {
+  "type": "file",
+  "oid": "681910cd1ab6458b61474cdbf0d1ac5e810f7b0d",
+  "size": 11203,
+  "path": "am.mvn"
+ },
+ {
+  "type": "file",
+  "oid": "72734d2b95d9bf34a2df2018846cf87edac3332d",
+  "size": 377341,
+  "lfs": {
+   "oid": "aa87f86064c3730d799ddf7af3c04659151102cba548bce325cf06ba4da4e6a8",
+   "size": 377341,
+   "pointerSize": 131
+  },
+  "xetHash": "d39490661b1ac39cb02aad54b2db0f57f17ffeaa7daf8ea47553ecf814b05e69",
+  "path": "chn_jpn_yue_eng_ko_spectok.bpe.model"
+ },
+ {
+  "type": "file",
+  "oid": "26bb9d3d20a09ff389c1ddb24865771d2312fc0f",
+  "size": 1855,
+  "path": "config.yaml"
+ },
+ {
+  "type": "file",
+  "oid": "264d8171d2d6bfebf3c48d04bd325b34d9be1d9a",
+  "size": 396,
+  "path": "configuration.json"
+ },
+ {
+  "type": "file",
+  "oid": "f18e7820c8f07ef8fe7a8174dfcb48ed948a6fa0",
+  "size": 612,
+  "path": "demo.py"
+ },
+ {
+  "type": "file",
+  "oid": "325005e60db535f24f5b3d9504b209704031bdb4",
+  "size": 57441,
+  "path": "example/en.mp3"
+ },
+ {
+  "type": "file",
+  "oid": "b3056dd92c8a0210eb8f786662a4528e31b44942",
+  "size": 57837,
+  "path": "example/ja.mp3"
+ },
+ {
+  "type": "file",
+  "oid": "3e67ab481230742d41e27adb63f5091cec39a7db",
+  "size": 27909,
+  "path": "example/ko.mp3"
+ },
+ {
+  "type": "file",
+  "oid": "a67e8f862132e61d867854dd5e6e4d28af57b55a",
+  "size": 31246,
+  "path": "example/yue.mp3"
+ },
+ {
+  "type": "file",
+  "oid": "1ae2c89b29112ee5e23bcebc353ea6687c38e6bd",
+  "size": 44973,
+  "path": "example/zh.mp3"
+ },
+ {
+  "type": "file",
+  "oid": "995cedf3b10abc5e72f66fef2691aca5e34fceb7",
+  "size": 118715,
+  "path": "image/aed_figure.png"
+ },
+ {
+  "type": "file",
+  "oid": "d962606e9372f12a33b565ace33a0f883fa119d0",
+  "size": 243908,
+  "path": "image/asr_results.png"
+ },
+ {
+  "type": "file",
+  "oid": "402581e178bb79b0102a6aa69a0630b17eacd96b",
+  "size": 81915,
+  "path": "image/asr_results1.png"
+ },
+ {
+  "type": "file",
+  "oid": "46457038c351d3bad666bc19551f1f6a390d7257",
+  "size": 75320,
+  "path": "image/asr_results2.png"
+ },
+ {
+  "type": "file",
+  "oid": "f8ba2997949c63126d6102faf30937f12878d592",
+  "size": 108856,
+  "path": "image/dingding_funasr.png"
+ },
+ {
+  "type": "file",
+  "oid": "8ea012c9c0b91a4ec912a211c364c9eb214d77a0",
+  "size": 116998,
+  "path": "image/dingding_sv.png"
+ },
+ {
+  "type": "file",
+  "oid": "0af61743051a46f6e1c8482ca971a1eb4682c24c",
+  "size": 957677,
+  "path": "image/inference.png"
+ },
+ {
+  "type": "file",
+  "oid": "8b8786b7594517338233ae9c6942c1d74c8f8833",
+  "size": 900892,
+  "path": "image/sensevoice.png"
+ },
+ {
+  "type": "file",
+  "oid": "db7780ed1f0415d81fd5c647c072006d87d976a3",
+  "size": 2084127,
+  "lfs": {
+   "oid": "823bed518e6f9856088584829cbb98a110cac4f926e818a45238e782a1d813bb",
+   "size": 2084127,
+   "pointerSize": 132
+  },
+  "xetHash": "593bb8444850fce6aafc4ac542b9f5ec7b58bb43fe32304fa692293640d1716f",
+  "path": "image/sensevoice2.png"
+ },
+ {
+  "type": "file",
+  "oid": "e3348900a2cfb5e9986fa526b5f1c0cac73a0226",
+  "size": 198915,
+  "path": "image/ser_figure.png"
+ },
+ {
+  "type": "file",
+  "oid": "da432dfc349b927c9e8af20e4083f90d39332786",
+  "size": 325753,
+  "path": "image/ser_table.png"
+ },
+ {
+  "type": "file",
+  "oid": "91bc2067254e0c1f0242e8edf91cea2df574a7df",
+  "size": 1635216,
+  "lfs": {
+   "oid": "3a0311b75d12f92ee8a6abb4f99d3f00363e5576293a7958f16c9f0b970488bb",
+   "size": 1635216,
+   "pointerSize": 132
+  },
+  "xetHash": "744bbf63eb0f1cca334ba3d59b4e18aa3bcbc10a2978f3cc0559dd41e0a928e8",
+  "path": "image/webui.png"
+ },
+ {
+  "type": "file",
+  "oid": "9534d7ea402f5a713e62103b9635512a7e874ff6",
+  "size": 191225,
+  "path": "image/wechat.png"
+ },
+ {
+  "type": "file",
+  "oid": "504783eeb5c68405034d837e954fc733d6677eba",
+  "size": 936291369,
+  "lfs": {
+   "oid": "833ca2dcfdf8ec91bd4f31cfac36d6124e0c459074d5e909aec9cabe6204a3ea",
+   "size": 936291369,
+   "pointerSize": 134
+  },
+  "xetHash": "f7cbae52854eb138167e493bf43e549bd6268d999fd9c5c0b1eef9a6ee294505",
+  "path": "model.pt"
+ },
+ {
+  "type": "file",
+  "oid": "e820ebedd088f8aded6e56810fdb61fcb8038baa",
+  "size": 96,
+  "path": "requirements.txt"
+ }
+]

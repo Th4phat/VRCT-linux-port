@@ -1,23 +1,83 @@
 # Custom models
 
-VRCT can use speech recognition and translation models that are not in its built-in list. You
-describe them in a file named `model_catalog.user.json`. VRCT reads this file once, when it
-starts, so restart VRCT after you change the file or a model folder.
+VRCT can use speech recognition and translation models that are not in its built-in list. The
+easy way is to add one from Hugging Face on the Models page. The advanced way is to describe it
+yourself in a file named `model_catalog.user.json`, for example for a model that is already on
+your PC.
 
-A custom model then shows up wherever the built-in models do: the Models page, the Whisper and
-CTranslate2 model selectors, and the speech.cpp language table. You can select it, and VRCT keeps
-the selection over a restart.
+Only the formats that VRCT loads are accepted. VRCT does not convert models: a repository that has
+only PyTorch or safetensors weights is refused.
 
-Only the formats that VRCT already loads are accepted:
+| `family`     | What it is                                             | Folder kind   | Runs in VRCT |
+|--------------|--------------------------------------------------------|---------------|--------------|
+| `whisper`    | Whisper in CTranslate2 format (as faster-whisper uses)  | `whisper`     | yes          |
+| `m2m100`     | M2M100 translation model in CTranslate2 format          | `ctranslate2` | yes          |
+| `nllb`       | NLLB translation model in CTranslate2 format            | `ctranslate2` | yes          |
+| `speech`     | A GGUF model that speech.cpp runs                        | `speech`      | yes          |
+| `transducer` | An ONNX RNN-T transducer (encoder, decoder, joiner)      | `transducer`  | not yet      |
+| `sensevoice` | SenseVoice in ONNX format                                | `sensevoice`  | not yet      |
+| `llm`        | A GGUF language model for llama.cpp (translation)        | `llm`         | not yet      |
 
-| `family`  | What it is                                          | Folder kind   |
-|-----------|-----------------------------------------------------|---------------|
-| `whisper` | Whisper in CTranslate2 format (as faster-whisper uses) | `whisper`     |
-| `m2m100`  | M2M100 translation model in CTranslate2 format      | `ctranslate2` |
-| `nllb`    | NLLB translation model in CTranslate2 format        | `ctranslate2` |
-| `speech`  | A GGUF model that speech.cpp runs                   | `speech`      |
+A model of a family that does not run yet can be added, downloaded and deleted, but it is not
+offered in any model selector.
 
-## Where the file goes
+## Add a model from Hugging Face
+
+1. Open the Models page and find "Add a model from Hugging Face".
+2. Enter the repository ID (`org/name`) or its URL, such as
+   `https://huggingface.co/Systran/faster-whisper-tiny.en`. A URL with `/tree/<branch, tag or
+   commit>` picks that revision; otherwise VRCT uses `main`.
+3. VRCT checks the repository before anything large is downloaded. It pins the revision to its
+   commit and shows the kind of model it found, the files it will download, their total size, and
+   the repository's license. When the license is `other`, VRCT also shows the license's name:
+   read that license on the repository's page before you download the model.
+4. Answer what VRCT cannot tell from the files:
+   - the kind, when a repository of `.gguf` files can be a speech.cpp model or an LLM;
+   - the file, when there are several (a GGUF quantization, or a full and a quantized ONNX model);
+   - the languages, as VRCT language names separated by commas (filled in from the repository's
+     language tags when they match);
+   - for a CTranslate2 translation model, the built-in model whose languages and tokenizer it uses.
+5. Press "Add and download". VRCT gets every file's SHA-256 (from Hugging Face for large files,
+   by downloading and hashing the small ones), checks the entry as it checks the file below, and
+   writes it to `model_catalog.user.json`. Then the download starts, with the usual progress and
+   free-disk-space check. You can select the model as soon as it is downloaded, without a restart.
+
+If anything fails before the entry is written (a bad ID, a network error, a refused repository),
+the message appears under the form and the catalog does not change. VRCT sends no Hugging Face
+token, so a private or gated repository is reported as not accessible. VRCT only contacts the
+download source set on the Models page (Hugging Face or a mirror), over HTTPS, and never runs
+anything from a repository.
+
+How VRCT tells the kind:
+
+- `.gguf` files: a speech.cpp model or an LLM. The repository's pipeline tag picks the first
+  choice and you confirm it. For speech.cpp, VRCT reads the GGUF header of the chosen file: it must
+  say `speech.task = recognition` and need speech.cpp 0.11.3 or older. The name the server knows
+  the model by (`speech_name`) and whether it takes a language come from the header as well.
+  speech.cpp 0.11.3 runs Qwen3-ASR, the FastConformer models (parakeet, ReazonSpeech, Haas) and
+  Nemotron 3.5 Transcribe in its own GGUF conversion.
+- `model.bin` with `config.json` at the top of the repository: CTranslate2. Whisper when
+  `config.json` has `lang_ids` or `suppress_ids` (and the repository has `tokenizer.json`), a
+  translation model when it has `decoder_start_token`.
+- `.onnx` files: a transducer when one folder has an encoder, a decoder and a joiner `.onnx` with
+  `tokens.txt`; SenseVoice when one `.onnx` sits with `tokens.txt` and the repository says it is
+  SenseVoice (in its name, tags or base model). Other ONNX layouts are refused.
+
+To remove a model you added, press "Remove from VRCT" on its row. VRCT deletes its files (as
+"Delete" does) and its entry. A model that is selected or downloading cannot be removed.
+
+## The catalog file (advanced)
+
+You can also write `model_catalog.user.json` yourself. VRCT reads it when it starts and after the
+Models page adds or removes a model, so restart VRCT after you change the file or a model folder
+by hand. The Models page rewrites the file when it adds or removes a model, and it refuses to
+change a file that is not valid catalog JSON.
+
+A custom model shows up wherever the built-in models of its family do: the Models page, the
+Whisper and CTranslate2 model selectors, and the speech.cpp language table. You can select it, and
+VRCT keeps the selection over a restart.
+
+### Where the file goes
 
 Put `model_catalog.user.json` in the folder that holds VRCT's `config.json` and `weights` folder.
 
@@ -28,7 +88,7 @@ Put `model_catalog.user.json` in the folder that holds VRCT's `config.json` and 
 Each model lives in its own folder, `weights/<kind>/<id>`, under the same folder. `<kind>` is the
 folder kind from the table above and `<id>` is the model's `id`.
 
-## File format
+### File format
 
 The file has the same format as VRCT's built-in catalog (`native/data/model_catalog.json`):
 
@@ -68,7 +128,7 @@ Each entry in `models` has these fields:
 - `speech_name` (`speech` only): the model name that the speech.cpp server reports for this GGUF.
 - `takes_language` (`speech` only, optional): `true` if the server should be told the language.
 
-### Local Whisper model
+#### Local Whisper model
 
 ```json
 {
@@ -87,7 +147,7 @@ Each entry in `models` has these fields:
 
 The folder is `weights/whisper/my-whisper/`, holding the four files.
 
-### Local translation model (NLLB)
+#### Local translation model (NLLB)
 
 ```json
 {
@@ -119,7 +179,7 @@ tokenizer/models--facebook--nllb-200-distilled-600M/
 
 A repository folder copied from a Hugging Face cache (`models--<org>--<name>`) has this layout.
 
-### Local speech.cpp model (GGUF)
+#### Local speech.cpp model (GGUF)
 
 ```json
 {
@@ -138,7 +198,7 @@ A repository folder copied from a Hugging Face cache (`models--<org>--<name>`) h
 The first file must be the `.gguf`: VRCT starts the speech.cpp server with it. The folder is
 `weights/speech/my-haas-ja/`.
 
-### Downloaded model
+#### Downloaded model
 
 ```json
 {
@@ -161,7 +221,7 @@ the mirror set on the Models page), checks its SHA-256, and stores it in `weight
 From a VRCT source tree, `cargo xtask model-catalog-files <repo>` (run in `native/`) prints the
 `repo`, `revision` and `files` of a Hugging Face repository in this format.
 
-## Placing a local model
+### Placing a local model
 
 Make the folder `weights/<kind>/<id>` and put the model's files in it, or make that path a
 symbolic link to the folder where the model already is:
@@ -181,7 +241,7 @@ until the files change.
 Deleting a local model on the Models page removes its folder. On Linux, if the folder is a
 symbolic link, only the link is removed and the files it points to stay.
 
-## What VRCT refuses
+### What VRCT refuses
 
 VRCT never stops because of this file. A missing file changes nothing. If the file is not valid
 JSON, or is not `{"version": 1, "models": [...]}`, VRCT ignores the whole file. If an entry is
@@ -191,7 +251,7 @@ An entry is refused when:
 
 - its `id` is empty, starts with `.`, has other characters than letters, digits, `.`, `_` and `-`,
   or is the id of a built-in model or of an earlier entry;
-- its `family` is not one of the four above;
+- its `family` is not one of the seven above;
 - a file path is absolute, has `..`, `\` or `:`, or is not a plain relative path;
 - a file is a pickle (`.pt`, `.pth`, `.pkl`, `.pickle`, `.ckpt`, or any `.bin` but `model.bin`);
 - a file has no size or a size of 0, the same path appears twice, or there are no files;
@@ -201,7 +261,15 @@ An entry is refused when:
   or it has no `speech_name`;
 - an `m2m100` or `nllb` model has no `languages` table or no `tokenizer`, its `languages` is not
   a table of `languages.yml`, or its tokenizer has no `repo` or lacks the files listed above;
-- a `whisper` or `speech` model has a `tokenizer` or a table name in `languages`.
+- a `whisper` or `speech` model has a `tokenizer` or a table name in `languages`;
+- a `transducer`, `sensevoice` or `llm` model has no list of known language names in
+  `languages`, or has a `speech_name`;
+- a `transducer` model does not have exactly one encoder, one decoder and one joiner `.onnx` (by
+  file name) and one `tokens.txt`; a `sensevoice` model does not have exactly one `.onnx` and one
+  `tokens.txt`; an `llm` model does not have exactly one `.gguf`, as its first file.
+
+Files keep their repository paths: `onnx/v1_0/encoder.q8.onnx` is stored in
+`weights/transducer/<id>/onnx/v1_0/`.
 
 VRCT writes each problem to `error.log` in the same folder as the catalog file, with the file
 name, the entry's id and the reason. It also prints the problem in the backend's log stream.

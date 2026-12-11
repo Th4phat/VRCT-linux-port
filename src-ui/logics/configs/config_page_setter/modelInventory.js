@@ -19,12 +19,19 @@ export const reconcileWeights = (weights, rows) => {
     });
 };
 
-// Rows carry family: whisper / speech (speech.cpp) / m2m100 and nllb (CTranslate2). Unknown families are ignored.
+// Rows carry family: whisper / speech (speech.cpp) / m2m100 and nllb (CTranslate2), and transducer /
+// sensevoice / llm (downloaded only, no selector reads them yet). Unknown families are ignored.
 export const splitModelRows = rows => ({
     whisper: rows.filter(row => row.family === "whisper"),
     speech: rows.filter(row => row.family === "speech"),
     ctranslate2: rows.filter(row => row.family === "m2m100" || row.family === "nllb"),
+    transducer: rows.filter(row => row.family === "transducer"),
+    sensevoice: rows.filter(row => row.family === "sensevoice"),
+    llm: rows.filter(row => row.family === "llm"),
 });
+
+// "a, b ,c" -> ["a", "b", "c"]: the languages field of the add form
+export const parseLanguages = text => text.split(/[,、，]/).map(name => name.trim()).filter(Boolean);
 
 export const getInstalledModelBytes = rows =>
     rows.reduce((total, row) => total + (row.bytes ?? 0), 0);

@@ -1,0 +1,52 @@
+{
+ "id": "FunAudioLLM/SenseVoiceSmall",
+ "sha": "3847d57b6bdf2dd8875cb1508d2af43d80a16bf7",
+ "gated": false,
+ "private": false,
+ "disabled": false,
+ "pipeline_tag": "automatic-speech-recognition",
+ "library_name": "funasr",
+ "tags": [
+  "funasr",
+  "speech-recognition",
+  "asr",
+  "emotion-recognition",
+  "audio-event-detection",
+  "multilingual",
+  "non-autoregressive",
+  "whisper-alternative",
+  "real-time",
+  "voice-ai",
+  "automatic-speech-recognition",
+  "zh",
+  "en",
+  "ja",
+  "ko",
+  "yue",
+  "license:other",
+  "region:us"
+ ],
+ "cardData": {
+  "license": "other",
+  "license_name": "model-license",
+  "language": [
+   "zh",
+   "en",
+   "ja",
+   "ko",
+   "yue",
+   "multilingual"
+  ],
+  "tags": [
+   "speech-recognition",
+   "asr",
+   "emotion-recognition",
+   "audio-event-detection",
+   "multilingual",
+   "non-autoregressive",
+   "whisper-alternative",
+   "real-time",
+   "voice-ai"
+  ]
+ }
+}

@@ -1,0 +1,140 @@
+[
+ {
+  "type": "directory",
+  "oid": "4566c46a0480ad796c05e69071b245a1c6d4f623",
+  "size": 0,
+  "path": "examples"
+ },
+ {
+  "type": "directory",
+  "oid": "1be737518b66937f381d6a546a4fab73e1ae4da3",
+  "size": 0,
+  "path": "examples/v1_0"
+ },
+ {
+  "type": "directory",
+  "oid": "d83e646086dc302dec6fd43b445f101b1ce7ef2c",
+  "size": 0,
+  "path": "examples/v1_0/python"
+ },
+ {
+  "type": "directory",
+  "oid": "eb2256321e810c107dd6e858eeea2cf87a2277d3",
+  "size": 0,
+  "path": "onnx"
+ },
+ {
+  "type": "directory",
+  "oid": "1cf446536d25c4ff6e640db56521a8a4ad5471ed",
+  "size": 0,
+  "path": "onnx/v1_0"
+ },
+ {
+  "type": "file",
+  "oid": "a6344aac8c09253b3b630fb776ae94478aa0275b",
+  "size": 1519,
+  "path": ".gitattributes"
+ },
+ {
+  "type": "file",
+  "oid": "d645695673349e3947e8e5ae42332d0ac3164cd7",
+  "size": 11358,
+  "path": "LICENSE"
+ },
+ {
+  "type": "file",
+  "oid": "683059167395f2af158e6fe42958ab844180fe27",
+  "size": 1070,
+  "path": "LICENSE-MIT-ModernBERT-Ja-70M.txt"
+ },
+ {
+  "type": "file",
+  "oid": "e43f45567b8b1ca97b893aec56818a04bce0e198",
+  "size": 545,
+  "path": "NOTICE"
+ },
+ {
+  "type": "file",
+  "oid": "de079d93d9cfc9f336425fe1e2cc0e7bceef5ac6",
+  "size": 6339,
+  "path": "README.ja.md"
+ },
+ {
+  "type": "file",
+  "oid": "2431a10b1af58e54f8c9e23c7ecd9685dcef6e40",
+  "size": 6217,
+  "path": "README.md"
+ },
+ {
+  "type": "file",
+  "oid": "a437027bbbbf6f7e013eff7085558bf4eedad1ef",
+  "size": 3427,
+  "path": "examples/v1_0/python/recognize.py"
+ },
+ {
+  "type": "file",
+  "oid": "89e739fec055ccf01cf3d9186beceef546fa8c8b",
+  "size": 95,
+  "path": "examples/v1_0/python/requirements.txt"
+ },
+ {
+  "type": "file",
+  "oid": "a80661da3ff1f45ee9cb1f8a0b614e7034cdc87c",
+  "size": 11796276,
+  "lfs": {
+   "oid": "c707b1ec5a984187731492ffe7fdcf71d07c3100d00994df95407dd0814b456b",
+   "size": 11796276,
+   "pointerSize": 133
+  },
+  "xetHash": "19dbb41e62a298fa61ad25e7442debc114a9116fa97ed0837592a7d45b35e69f",
+  "path": "onnx/v1_0/decoder.onnx"
+ },
+ {
+  "type": "file",
+  "oid": "3af86dd33ff256b8df9c416a50a173b1fa151f06",
+  "size": 1031438346,
+  "lfs": {
+   "oid": "423067bc6402049ef88d61e3131940fc4024e103fd23491db249660bda2d5364",
+   "size": 1031438346,
+   "pointerSize": 135
+  },
+  "xetHash": "54312478080d0191baedc6db9ceb3e99d6fee8934fec1dc65f365f048cc4033d",
+  "path": "onnx/v1_0/encoder.onnx"
+ },
+ {
+  "type": "file",
+  "oid": "084b98394e633f8204f23b588a0d1031abca7aa5",
+  "size": 264416316,
+  "lfs": {
+   "oid": "462b7554baad4a64ec9272cfe5126904c296c5be7e6ca6ada9aa4709d33af115",
+   "size": 264416316,
+   "pointerSize": 134
+  },
+  "xetHash": "c11617257f95ceb3b51d50f11204c087ff9f8dbd5002cfb89a08f04ecfa4a66f",
+  "path": "onnx/v1_0/encoder.q8.onnx"
+ },
+ {
+  "type": "file",
+  "oid": "c4da6584592fd1324b095197ce2e1d2f6acfc586",
+  "size": 10748942,
+  "lfs": {
+   "oid": "d5adbd7cc44de800307c89b55dfc3f6aa7888b071c553e367618c563d5f9071e",
+   "size": 10748942,
+   "pointerSize": 133
+  },
+  "xetHash": "e4bba29ec72656dbb1987e860ecf96b05f06f684f0ae7e58d9465b7953131691",
+  "path": "onnx/v1_0/joiner.onnx"
+ },
+ {
+  "type": "file",
+  "oid": "981bceab35e636bdb92d4fdebc29b49f381a5a2c",
+  "size": 4044,
+  "path": "onnx/v1_0/model.json"
+ },
+ {
+  "type": "file",
+  "oid": "4ba4e1a6f1e7419ec513c59fbc2a03c8a6a1f666",
+  "size": 45861,
+  "path": "onnx/v1_0/tokens.txt"
+ }
+]

@@ -18,6 +18,13 @@ pub fn all_routes() -> Vec<(&'static str, Route<App>)> {
     all.push(("/get/data/keyboard_trigger_depth", r(true, h::get_keyboard_trigger_depth)));
     all.push(("/set/data/keyboard_trigger_depth", r(true, h::set_keyboard_trigger_depth)));
     all.push(("/get/data/keyboard_trigger_level", r(true, h::get_keyboard_trigger_level)));
+    // models added from Hugging Face on the Models page, and the families that only download for now
+    all.push(("/run/inspect_hf_model", r(true, h::inspect_hf_model)));
+    all.push(("/run/add_hf_model", r(true, h::add_hf_model)));
+    all.push(("/delete/data/custom_model", r(true, h::delete_custom_model)));
+    all.push(("/run/download_transducer_weight", r(true, h::download_transducer_weight)));
+    all.push(("/run/download_llm_weight", r(true, h::download_llm_weight)));
+    all.push(("/run/download_sensevoice_weight", r(true, h::download_sensevoice_weight)));
     all
 }
 
@@ -422,7 +429,19 @@ pub fn routes() -> Vec<(&'static str, Route<App>)> {
 
 /// Look up a push in the Python reference and the Rust-only additions.
 pub fn run_endpoint(name: &str) -> Option<&'static str> {
-    RUN_MAPPING.iter().chain(&[("update_amd_software", "/run/update_amd_software")])
+    const RUST_ONLY: &[(&str, &str)] = &[
+        ("update_amd_software", "/run/update_amd_software"),
+        ("download_progress_transducer_weight", "/run/download_progress_transducer_weight"),
+        ("downloaded_transducer_weight", "/run/downloaded_transducer_weight"),
+        ("error_transducer_weight", "/run/error_transducer_weight"),
+        ("download_progress_llm_weight", "/run/download_progress_llm_weight"),
+        ("downloaded_llm_weight", "/run/downloaded_llm_weight"),
+        ("error_llm_weight", "/run/error_llm_weight"),
+        ("download_progress_sensevoice_weight", "/run/download_progress_sensevoice_weight"),
+        ("downloaded_sensevoice_weight", "/run/downloaded_sensevoice_weight"),
+        ("error_sensevoice_weight", "/run/error_sensevoice_weight"),
+    ];
+    RUN_MAPPING.iter().chain(RUST_ONLY)
         .find(|(key, _)| *key == name).map(|(_, endpoint)| *endpoint)
 }
 

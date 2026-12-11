@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getInstalledModelBytes, getModelStatus, reconcileWeights, splitModelRows } from "./modelInventory.js";
+import { getInstalledModelBytes, getModelStatus, parseLanguages, reconcileWeights, splitModelRows } from "./modelInventory.js";
 
 test("inventory retains live progress until the worker is idle and preserves pending deletes", () => {
     const weight = { id: "base", progress: 76, awaiting_idle: true, is_deleting: true };
@@ -47,4 +47,17 @@ test("a speech model is in use when the backend says so, not by a single selecte
     const weight = { id: "haas-ja-v1.0", is_downloaded: true };
     assert.equal(getModelStatus(weight, { in_use: true }), "in_use");
     assert.equal(getModelStatus(weight, { in_use: false }), "downloaded");
+});
+
+test("the download-only families get their own rows, never a selectable family's", () => {
+    const rows = ["whisper", "transducer", "sensevoice", "llm"].map(family => ({ id: `${family}-1`, family }));
+    const split = splitModelRows(rows);
+    assert.deepEqual(split.whisper.map(r => r.id), ["whisper-1"]);
+    assert.deepEqual([split.transducer, split.sensevoice, split.llm].map(list => list.map(r => r.id)), [["transducer-1"], ["sensevoice-1"], ["llm-1"]]);
+    assert.equal(split.speech.length + split.ctranslate2.length, 0);
+});
+
+test("the languages field is split on commas, Japanese ones too, blanks dropped", () => {
+    assert.deepEqual(parseLanguages(" Japanese, English ,,Korean、Chinese Simplified "), ["Japanese", "English", "Korean", "Chinese Simplified"]);
+    assert.deepEqual(parseLanguages(""), []);
 });

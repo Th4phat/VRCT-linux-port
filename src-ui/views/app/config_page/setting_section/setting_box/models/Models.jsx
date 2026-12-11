@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { useI18n } from "@useI18n";
 import { useModels, useRefreshModelListOnOpen, useTranscription, useTranslation } from "@logics_configs";
-import { formatModelSize, getInstalledModelBytes, getModelStatus } from "@logics_configs/config_page_setter/modelInventory";
+import { formatModelSize, getInstalledModelBytes, getModelStatus, parseLanguages } from "@logics_configs/config_page_setter/modelInventory";
 import { speechAssignedLanguages } from "@logics_configs/config_page_setter/usedSpeechLanguages";
 import { EntryWithSaveButton, LabelComponent, SectionLabelComponent } from "../_components";
 import { _DownloadButton } from "../_components/_atoms/_download_button/_DownloadButton";
+import { _Entry } from "../_components/_atoms/_entry/_Entry";
 import { TemplatesContainerWrapper } from "../_templates/Templates";
 import styles from "./Models.module.scss";
 
@@ -13,11 +14,17 @@ const noSelection = { data: undefined, state: "ok" };
 
 export const Models = () => {
     const { t, i18n } = useI18n();
-    const { catalog, list, cancel, remove, source, saveSource } = useModels();
+    const { catalog, list, cancel, remove, removeCustom, source, saveSource } = useModels();
     const whisper = useTranscription();
     const translation = useTranslation();
     useRefreshModelListOnOpen();
-    const rowProps = { catalog, list, cancel, remove };
+    const rowProps = { catalog, list, cancel, remove, removeCustom };
+    // Families VRCT downloads but does not run yet: listed here only, with nothing selected.
+    const downloadOnly = [
+        ["transducer_models", whisper.currentTransducerWeightTypeStatus.data, whisper.pendingTransducerWeightTypeStatus, whisper.downloadTransducerWeightTypeStatus],
+        ["sensevoice_models", whisper.currentSenseVoiceWeightTypeStatus.data, whisper.pendingSenseVoiceWeightTypeStatus, whisper.downloadSenseVoiceWeightTypeStatus],
+        ["llm_models", translation.currentLlmWeightTypeStatus.data, translation.pendingLlmWeightTypeStatus, translation.downloadLlmWeightTypeStatus],
+    ];
 
     return (
         <div className={styles.container}>
@@ -41,6 +48,14 @@ export const Models = () => {
                     translation.pendingCTranslate2WeightTypeStatus(id);
                     translation.downloadCTranslate2WeightTypeStatus(id);
                 }} />
+            {downloadOnly.filter(([, weights]) => weights.length > 0).map(([settingId, weights, pending, download]) => (
+                <ModelSection key={settingId} {...rowProps} settingId={settingId} weights={weights} selected={noSelection}
+                    downloadStartFunction={id => {
+                        pending(id);
+                        download(id);
+                    }} />
+            ))}
+            <AddModel />
             <p className={styles.total} data-setting-id="total_size">
                 {t("config_page.models.total_size", { size: formatModelSize(getInstalledModelBytes(list), i18n.language) })}
             </p>
@@ -49,7 +64,7 @@ export const Models = () => {
     );
 };
 
-const ModelSection = ({ settingId, weights, selected, assigned, catalog, list, downloadStartFunction, cancel, remove }) => {
+const ModelSection = ({ settingId, weights, selected, assigned, catalog, list, downloadStartFunction, cancel, remove, removeCustom }) => {
     const { t, i18n } = useI18n();
     const label = t(`config_page.models.${settingId}`);
     return (
@@ -81,6 +96,12 @@ const ModelSection = ({ settingId, weights, selected, assigned, catalog, list, d
                             </span>
                             <_DownloadButton option={weight} status={status} selected={selected}
                                 downloadStartFunction={downloadStartFunction} cancel={cancel} remove={remove} />
+                            {model?.custom && (
+                                <button type="button" className={styles.remove_custom} disabled={weight.is_deleting || state === "in_use" || state === "downloading"}
+                                    onClick={() => removeCustom(weight.id)}>
+                                    {t("config_page.models.add.remove")}
+                                </button>
+                            )}
                             {weight.error && (
                                 <p className={styles.error} role="alert">{t(`config_page.models.${weight.error}`, { size })}</p>
                             )}
@@ -115,5 +136,112 @@ const ModelSource = ({ source, saveSource }) => {
                 )}
             </div>
         </TemplatesContainerWrapper>
+    );
+};
+
+// The kinds VRCT asks the languages of (a list of VRCT language names) and the translator a CTranslate2 model shares
+const listsLanguages = kind => ["speech", "transducer", "sensevoice", "llm"].includes(kind);
+
+const AddModel = () => {
+    const { t, i18n } = useI18n();
+    const { adding, inspect, add, cancelAdd } = useModels();
+    const [text, setText] = useState("");
+    const [answers, setAnswers] = useState({});
+    const found = adding.found;
+    useEffect(() => {
+        if (adding.state === "found" && found && answers.revision !== found.revision) {
+            const kind = found.kinds[0];
+            setAnswers({ repo: found.repo, revision: found.revision, kind: kind.kind, option: kind.options[0].key, id: found.id,
+                languages: found.languages.join(", "), translator: "" });
+        }
+        if (adding.state === "idle") setAnswers({});
+    }, [adding.state, found]);
+
+    const label = t("config_page.models.add.label");
+    const busy = adding.state === "inspecting" || adding.state === "adding";
+    const kind = found?.kinds.find(k => k.kind === answers.kind);
+    const option = kind?.options.find(o => o.key === answers.option);
+    const set = patch => setAnswers(old => ({ ...old, ...patch }));
+    const submit = () => add({ ...answers, languages: parseLanguages(answers.languages ?? "") });
+    const license = found?.license;
+    return (
+        <section data-setting-id="add_model" aria-label={label}>
+            <SectionLabelComponent label={label} />
+            <div className={styles.add}>
+                <p className={styles.lead}>{t("config_page.models.add.desc")}</p>
+                <div className={styles.source_controls}>
+                    <_Entry aria-label={t("config_page.models.add.repo")} width="100%" ui_variable={text} is_disabled={busy}
+                        onChange={e => setText(e.target.value)} onEnterPressed={() => !busy && inspect(text)} />
+                    <button type="button" className={styles.mirror} disabled={busy || !text.trim()} onClick={() => inspect(text)}>
+                        {t("config_page.models.add.inspect")}
+                    </button>
+                </div>
+                {adding.state === "inspecting" && <p className={styles.status}>{t("config_page.models.add.inspecting")}</p>}
+                {found && option && adding.state !== "idle" && (
+                    <form className={styles.add_form} aria-label={found.repo} onSubmit={e => {
+                        e.preventDefault();
+                        submit();
+                    }}>
+                        <p className={styles.model_name}>{found.repo} <span className={styles.languages}>{found.revision.slice(0, 12)}</span></p>
+                        <label>
+                            {t("config_page.models.add.kind")}
+                            <select value={answers.kind} disabled={busy} onChange={e => {
+                                const next = found.kinds.find(k => k.kind === e.target.value);
+                                set({ kind: next.kind, option: next.options[0].key });
+                            }}>
+                                {found.kinds.map(k => <option key={k.kind} value={k.kind}>{t(`config_page.models.add.kinds.${k.kind}`)}</option>)}
+                            </select>
+                        </label>
+                        {kind.options.length > 1 && (
+                            <label>
+                                {t("config_page.models.add.option")}
+                                <select value={answers.option} disabled={busy} onChange={e => set({ option: e.target.value })}>
+                                    {kind.options.map(o => <option key={o.key} value={o.key}>{o.key} ({formatModelSize(o.size, i18n.language)})</option>)}
+                                </select>
+                            </label>
+                        )}
+                        <div>
+                            <p>{t("config_page.models.add.files", { size: formatModelSize(option.size, i18n.language) })}</p>
+                            <ul className={styles.files}>
+                                {option.files.map(f => <li key={f.path}>{f.path} <span className={styles.size}>{formatModelSize(f.size, i18n.language)}</span></li>)}
+                            </ul>
+                        </div>
+                        <p>{t("config_page.models.add.license", { license: [license || "?", found?.license_name].filter(Boolean).join(": ") })}</p>
+                        {(!license || license === "other") && <p className={styles.error}>{t("config_page.models.add.license_other")}</p>}
+                        <label>
+                            {t("config_page.models.add.id")}
+                            <input value={answers.id ?? ""} disabled={busy} onChange={e => set({ id: e.target.value })} />
+                        </label>
+                        {listsLanguages(answers.kind) && (
+                            <label>
+                                {t("config_page.models.add.languages")}
+                                <input value={answers.languages ?? ""} disabled={busy} onChange={e => set({ languages: e.target.value })} />
+                            </label>
+                        )}
+                        {answers.kind === "ctranslate2" && (
+                            <label>
+                                {t("config_page.models.add.translator")}
+                                <select value={answers.translator} disabled={busy} onChange={e => set({ translator: e.target.value })}>
+                                    <option value="" disabled>{t("config_page.models.add.choose")}</option>
+                                    {found.translators.map(id => <option key={id} value={id}>{id}</option>)}
+                                </select>
+                            </label>
+                        )}
+                        <div className={styles.source_controls}>
+                            <button type="submit" className={styles.mirror} disabled={busy || (answers.kind === "ctranslate2" && !answers.translator)}>
+                                {t(adding.state === "adding" ? "config_page.models.add.adding" : "config_page.models.add.add")}
+                            </button>
+                            <button type="button" className={styles.mirror} disabled={busy} onClick={cancelAdd}>{t("config_page.models.add.cancel")}</button>
+                        </div>
+                    </form>
+                )}
+                {adding.error && (
+                    <p className={styles.error} role="alert">
+                        {t(`config_page.models.add.errors.${adding.error.reason}`, { defaultValue: t("config_page.models.add.errors.request") })}
+                        {adding.error.detail && <span className={styles.detail}> ({adding.error.detail})</span>}
+                    </p>
+                )}
+            </div>
+        </section>
     );
 };

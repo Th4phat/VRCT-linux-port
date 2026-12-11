@@ -1,0 +1,29 @@
+{
+ "id": "Parakeet-Inc/kanaria",
+ "sha": "f3a3e7d8d36931e281bebc41764d705b64895339",
+ "gated": false,
+ "private": false,
+ "disabled": false,
+ "pipeline_tag": "automatic-speech-recognition",
+ "tags": [
+  "onnx",
+  "rnnt",
+  "automatic-speech-recognition",
+  "ja",
+  "base_model:reazon-research/reazonspeech-k2-v2",
+  "base_model:finetune:reazon-research/reazonspeech-k2-v2",
+  "license:apache-2.0",
+  "region:us"
+ ],
+ "cardData": {
+  "license": "apache-2.0",
+  "language": [
+   "ja"
+  ],
+  "base_model": "reazon-research/reazonspeech-k2-v2",
+  "tags": [
+   "onnx",
+   "rnnt"
+  ]
+ }
+}

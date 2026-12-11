@@ -33,6 +33,12 @@ pub enum Family {
     Nllb,
     /// speech.cpp's GGUF models
     Speech,
+    /// ONNX RNN-T transducers (an encoder, a decoder, a joiner and tokens.txt)
+    Transducer,
+    /// llama.cpp's GGUF models (translation)
+    Llm,
+    /// SenseVoice in ONNX (one .onnx and tokens.txt)
+    SenseVoice,
 }
 
 impl Family {
@@ -42,7 +48,16 @@ impl Family {
             Family::Whisper => "whisper",
             Family::Speech => "speech",
             Family::M2m100 | Family::Nllb => "ctranslate2",
+            Family::Transducer => "transducer",
+            Family::Llm => "llm",
+            Family::SenseVoice => "sensevoice",
         }
+    }
+
+    /// The family of a catalog entry's `family`
+    pub fn parse(name: &str) -> Option<Family> {
+        [Family::Whisper, Family::M2m100, Family::Nllb, Family::Speech, Family::Transducer, Family::Llm, Family::SenseVoice]
+            .into_iter().find(|f| f.name() == name)
     }
 
     pub fn name(self) -> &'static str {
@@ -51,6 +66,23 @@ impl Family {
             Family::M2m100 => "m2m100",
             Family::Nllb => "nllb",
             Family::Speech => "speech",
+            Family::Transducer => "transducer",
+            Family::Llm => "llm",
+            Family::SenseVoice => "sensevoice",
+        }
+    }
+
+    /// VRCT loads its models: they have settings (SELECTABLE_<KIND>_WEIGHT_TYPE_LIST/DICT) and are
+    /// offered for selection. A family that does not run is only downloaded, listed and deleted.
+    pub fn runs(self) -> bool {
+        match self {
+            Family::Whisper | Family::M2m100 | Family::Nllb | Family::Speech => true,
+            // switch point: true once the ONNX transducer runtime is wired in (and its settings added)
+            Family::Transducer => false,
+            // switch point: true once llama.cpp's server is wired in (and its settings added)
+            Family::Llm => false,
+            // switch point: true once the SenseVoice ONNX runtime is wired in (and its settings added)
+            Family::SenseVoice => false,
         }
     }
 }
@@ -77,7 +109,7 @@ pub struct CatalogModel {
     pub family: Family,
     /// CTranslate2: the key of languages.yml["CTranslate2"]
     pub languages: Option<String>,
-    /// speech.cpp: the VRCT languages (names of transcription_languages.json) it recognizes
+    /// speech.cpp, transducer, llm: the VRCT languages (names of transcription_languages.json) it handles
     pub speech_languages: Vec<String>,
     /// speech.cpp: the name its server knows the model by (GGUF's own: a request must carry it, /v1/models lists it)
     pub speech_name: Option<String>,
@@ -151,11 +183,15 @@ fn parse_repo(v: &Value, local: bool) -> Result<CatalogRepo> {
     Ok(CatalogRepo { repo, revision, files })
 }
 
-/// A name of transcription_languages.json
-fn known_language(name: &str) -> bool {
+/// transcription_languages.json: {VRCT language: {region: {engine: code}}}
+pub fn transcription_languages() -> &'static Value {
     static LANGUAGES: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
     LANGUAGES.get_or_init(|| serde_json::from_str(include_str!("../../data/transcription_languages.json")).expect("transcription_languages.json"))
-        .get(name).is_some()
+}
+
+/// A name of transcription_languages.json
+fn known_language(name: &str) -> bool {
+    transcription_languages().get(name).is_some()
 }
 
 /// A key of languages.yml["CTranslate2"] (the languages a CTranslate2 model translates)
@@ -173,13 +209,10 @@ fn parse_model(m: &Value) -> Result<CatalogModel> {
     if !id_ok {
         bail!("bad id {id:?}");
     }
-    let family = match m["family"].as_str() {
-        Some("whisper") => Family::Whisper,
-        Some("m2m100") => Family::M2m100,
-        Some("nllb") => Family::Nllb,
-        Some("speech") => Family::Speech,
-        other => bail!("{id}: unknown family {:?} (whisper, m2m100, nllb or speech)", other.unwrap_or_default()),
+    let Some(family) = m["family"].as_str().and_then(Family::parse) else {
+        bail!("{id}: unknown family {:?} (whisper, m2m100, nllb, speech, transducer, llm or sensevoice)", m["family"].as_str().unwrap_or_default());
     };
+    let listed = matches!(family, Family::Speech | Family::Transducer | Family::Llm | Family::SenseVoice);
     let local = match &m["local"] {
         Value::Null => false,
         Value::Bool(b) => *b,
@@ -191,13 +224,14 @@ fn parse_model(m: &Value) -> Result<CatalogModel> {
         Value::Bool(b) if family == Family::Speech => *b,
         _ => bail!("{id}: takes_language is a boolean of speech.cpp models"),
     };
-    let (speech_languages, speech_name) = if family == Family::Speech {
+    let (speech_languages, speech_name) = if listed {
         let list = m["languages"].as_array().filter(|a| !a.is_empty());
         let names: Option<Vec<String>> = list.and_then(|a| a.iter().map(|n| n.as_str().filter(|n| known_language(n)).map(String::from)).collect());
         let name = m["speech_name"].as_str().filter(|n| !n.is_empty()).map(String::from);
         match (names, name) {
-            (Some(names), Some(name)) => (names, Some(name)),
-            _ => bail!("{id}: speech.cpp models have languages (names of transcription_languages.json) and a speech_name"),
+            (Some(names), name) if name.is_some() == (family == Family::Speech) => (names, name),
+            _ => bail!("{id}: {} models have languages (names of transcription_languages.json){}", family.name(),
+                       if family == Family::Speech { " and a speech_name" } else { ", no speech_name" }),
         }
     } else {
         (vec![], None)
@@ -218,11 +252,30 @@ fn parse_model(m: &Value) -> Result<CatalogModel> {
         }
     }
     let weights = parse_repo(m, local).map_err(|e| e.context(id.clone()))?;
-    if family == Family::Speech && !weights.files[0].path.ends_with(".gguf") {
-        bail!("{id}: the first file of a speech.cpp model is its .gguf");
-    }
-    if family != Family::Speech && !weights.files.iter().any(|f| f.path == "model.bin") {
-        bail!("{id}: a {} model is in CTranslate2's format (model.bin)", family.name());
+    let named = |end: &str| weights.files.iter().filter(|f| f.path.ends_with(end)).count();
+    match family {
+        Family::Speech if !weights.files[0].path.ends_with(".gguf") => bail!("{id}: the first file of a speech.cpp model is its .gguf"),
+        Family::Llm if !weights.files[0].path.ends_with(".gguf") || named(".gguf") != 1 => {
+            bail!("{id}: an llm model has one .gguf, its first file")
+        }
+        Family::Transducer | Family::SenseVoice => {
+            // by file name (the files keep the repo's folders)
+            let part = |kind: &str| weights.files.iter().filter(|f| {
+                let name = f.path.rsplit('/').next().unwrap_or("");
+                name.ends_with(".onnx") && name.contains(kind)
+            }).count();
+            let tokens = weights.files.iter().filter(|f| f.path == "tokens.txt" || f.path.ends_with("/tokens.txt")).count();
+            if family == Family::SenseVoice && (named(".onnx"), tokens) != (1, 1) {
+                bail!("{id}: a sensevoice model has one .onnx and one tokens.txt");
+            }
+            if family == Family::Transducer && (part("encoder"), part("decoder"), part("joiner"), tokens, named(".onnx")) != (1, 1, 1, 1, 3) {
+                bail!("{id}: a transducer has one encoder, decoder and joiner .onnx and one tokens.txt");
+            }
+        }
+        Family::Whisper | Family::M2m100 | Family::Nllb if !weights.files.iter().any(|f| f.path == "model.bin") => {
+            bail!("{id}: a {} model is in CTranslate2's format (model.bin)", family.name())
+        }
+        _ => {}
     }
     Ok(CatalogModel {
         license: m["license"].as_str().unwrap_or("").to_string(),
@@ -283,11 +336,13 @@ pub fn with_user_models(mut models: Vec<CatalogModel>, text: &str) -> (Vec<Catal
     (models, problems)
 }
 
-static MODELS: std::sync::OnceLock<Vec<CatalogModel>> = std::sync::OnceLock::new();
+/// The catalog as last read. shortcut: each reload leaks the catalog before it (a few KB per added
+/// or removed model), so every `&'static` handed out stays good; an Arc if reloads ever get frequent.
+static MODELS: std::sync::RwLock<Option<&'static [CatalogModel]>> = std::sync::RwLock::new(None);
 
-/// Adds the user's models (`root`/model_catalog.user.json) to the catalog for the run: at start,
-/// before the catalog is read. No file: nothing; a problem is logged (error.log and the log
-/// stream) and the built-in models stay.
+/// (Re)reads the user's models (`root`/model_catalog.user.json) into the catalog: at start, before
+/// the catalog is read, and after the Models page adds or removes one. No file: the built-in models
+/// only; a problem is logged (error.log and the log stream) and the built-in models stay.
 pub fn load_user_catalog(root: &Path) {
     let path = root.join(USER_CATALOG);
     let tell = |problem: &str| {
@@ -295,24 +350,92 @@ pub fn load_user_catalog(root: &Path) {
         crate::logs::error("custom models", &message);
         crate::ipc::print_log("Custom model catalog", &json!(message));
     };
-    let text = match std::fs::read_to_string(&path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
-        Err(e) => return tell(&format!("ignored, not read: {e}")),
-    };
     let built_in = parse_catalog(CATALOG).expect("model_catalog.json");
     let n = built_in.len();
-    let (models, problems) = with_user_models(built_in, &text);
-    problems.iter().for_each(|p| tell(p));
-    let added: Vec<&str> = models[n..].iter().map(|m| m.id.as_str()).collect();
-    crate::ipc::print_log("Custom model catalog", &json!(format!("{}: added {added:?}", path.display())));
-    if MODELS.set(models).is_err() {
-        tell("ignored, the catalog was read before");
-    }
+    let models = match std::fs::read_to_string(&path) {
+        Ok(text) => {
+            let (models, problems) = with_user_models(built_in, &text);
+            problems.iter().for_each(|p| tell(p));
+            let added: Vec<&str> = models[n..].iter().map(|m| m.id.as_str()).collect();
+            crate::ipc::print_log("Custom model catalog", &json!(format!("{}: added {added:?}", path.display())));
+            models
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => built_in,
+        Err(e) => {
+            tell(&format!("ignored, not read: {e}"));
+            built_in
+        }
+    };
+    *MODELS.write().unwrap() = Some(Box::leak(models.into_boxed_slice()));
 }
 
 pub fn catalog() -> &'static [CatalogModel] {
-    MODELS.get_or_init(|| parse_catalog(CATALOG).expect("model_catalog.json"))
+    if let Some(models) = *MODELS.read().unwrap() {
+        return models;
+    }
+    MODELS.write().unwrap().get_or_insert_with(|| Box::leak(parse_catalog(CATALOG).expect("model_catalog.json").into_boxed_slice()))
+}
+
+/// The user's catalog as JSON, `{"version": 1, "models": []}` when there is none; a file that is not
+/// one is an error (never written over)
+fn read_user_catalog(path: &Path) -> Result<Value> {
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(json!({"version": 1, "models": []})),
+        Err(e) => bail!("{}: {e}", path.display()),
+    };
+    let v: Value = serde_json::from_str(&text).map_err(|e| anyhow::anyhow!("{}: not JSON: {e}", path.display()))?;
+    if v["version"] != 1 || !v["models"].is_array() {
+        bail!(r#"{}: not {{"version": 1, "models": [...]}}"#, path.display());
+    }
+    Ok(v)
+}
+
+/// Held while the user's catalog is read, changed and written (two adds at once keep both)
+static EDIT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// `v` into the user's catalog through a file beside it (a failed write leaves the old one), then reloaded
+fn write_user_catalog(root: &Path, v: &Value) -> Result<()> {
+    let path = root.join(USER_CATALOG);
+    let temp = root.join(format!("{USER_CATALOG}.tmp"));
+    std::fs::write(&temp, serde_json::to_string_pretty(v)? + "\n")?;
+    std::fs::rename(&temp, &path)?;
+    load_user_catalog(root);
+    Ok(())
+}
+
+/// Adds `entry` to the user's catalog (`root`) and reloads it: only an entry parse_model takes,
+/// with an id no model has. Any error leaves the file as it was.
+pub fn add_user_model(root: &Path, entry: Value) -> Result<()> {
+    let _edit = EDIT.lock().unwrap_or_else(|e| e.into_inner());
+    let m = parse_model(&entry)?;
+    if model(&m.id).is_some() {
+        bail!("a model has the id {:?}", m.id);
+    }
+    let mut v = read_user_catalog(&root.join(USER_CATALOG))?;
+    v["models"].as_array_mut().unwrap().push(entry);
+    write_user_catalog(root, &v)
+}
+
+/// Takes the entries `id` out of the user's catalog (`root`) and reloads it: false when it has none
+pub fn remove_user_model(root: &Path, id: &str) -> Result<bool> {
+    let _edit = EDIT.lock().unwrap_or_else(|e| e.into_inner());
+    let mut v = read_user_catalog(&root.join(USER_CATALOG))?;
+    let models = v["models"].as_array_mut().unwrap();
+    let before = models.len();
+    models.retain(|m| m["id"] != id);
+    if models.len() == before {
+        return Ok(false);
+    }
+    write_user_catalog(root, &v)?;
+    Ok(true)
+}
+
+/// A model of the user's catalog (not a built-in one)
+pub fn is_user_model(id: &str) -> bool {
+    static BUILT_IN: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    let built_in = BUILT_IN.get_or_init(|| parse_catalog(CATALOG).expect("model_catalog.json").into_iter().map(|m| m.id).collect());
+    model(id).is_some() && !built_in.iter().any(|b| b == id)
 }
 
 /// The catalog's model `id`
@@ -762,6 +885,30 @@ mod tests {
         write(size, b"GGUF");
         assert!(speech_loads(m, &dir));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_download_only_families_keep_to_their_files_and_languages() {
+        let entry = |family: &str, paths: &[&str], extra: &str| {
+            let files: Vec<String> = paths.iter().map(|p| format!(r#"{{"path": "{p}", "size": 1, "sha256": "{}"}}"#, "0".repeat(64))).collect();
+            parse_catalog(&format!(r#"{{"version": 1, "models": [{{"id": "x", "family": "{family}", "license": "", "repo": "a/b",
+                "revision": "{}", "files": [{}], "languages": ["Japanese"]{extra}}}]}}"#, "0".repeat(40), files.join(", ")))
+        };
+        let transducer = ["onnx/v1/encoder.q8.onnx", "onnx/v1/decoder.onnx", "onnx/v1/joiner.onnx", "onnx/v1/tokens.txt", "onnx/v1/model.json"];
+        let m = entry("transducer", &transducer, "").unwrap();
+        assert_eq!((m[0].family.kind(), m[0].family.runs(), m[0].speech_languages.clone()), ("transducer", false, vec!["Japanese".to_string()]));
+        assert!(entry("transducer", &transducer[1..], "").is_err(), "no encoder");
+        assert!(entry("transducer", &[&transducer[..], &["onnx/v1/encoder.onnx"]].concat(), "").is_err(), "two encoders");
+        assert!(entry("transducer", &transducer[..3], "").is_err(), "no tokens.txt");
+        assert!(entry("transducer", &transducer, r#", "speech_name": "X""#).is_err(), "speech_name");
+        assert!(entry("llm", &["m-Q4_K_M.gguf", "chat_template.jinja"], "").is_ok());
+        assert!(entry("llm", &["chat_template.jinja", "m-Q4_K_M.gguf"], "").is_err(), "the .gguf first");
+        assert!(entry("llm", &["m-Q4_K_M.gguf", "m-Q2_K.gguf"], "").is_err(), "two .gguf");
+        assert!(entry("sensevoice", &["model.int8.onnx", "tokens.txt", "am.mvn"], "").is_ok());
+        assert!(entry("sensevoice", &["model.int8.onnx", "model.onnx", "tokens.txt"], "").is_err(), "two .onnx");
+        assert!(entry("sensevoice", &["model.int8.onnx"], "").is_err(), "no tokens.txt");
+        assert!(entry("llm", &["m.gguf"], "").unwrap()[0].dir(Path::new("r")).ends_with("weights/llm/x"));
+        assert!(entry("sensevoice", &["m.onnx", "tokens.txt"], "").map(|m| m[0].family.kind()).unwrap() == "sensevoice");
     }
 
     #[test]
