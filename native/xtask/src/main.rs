@@ -12,7 +12,8 @@
 //!
 //! Linux: each entry's `[<name>.linux]` table (the manylinux wheel or the Linux archive) replaces its
 //! wheel / url / sha256 / files; `windows_only`, CUDA and AMD entries are skipped. stage-sidecar puts
-//! the .so files in _internal/ (the sidecar's rpath is $ORIGIN/_internal).
+//! the .so files in _internal/ (the sidecar's rpath is $ORIGIN/_internal). `linux_only` entries
+//! (llama.cpp's server, staged in _internal/llama/) are skipped on Windows.
 use anyhow::{bail, Context, Result};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -57,6 +58,9 @@ struct Entry {
     /// Not fetched or staged on Linux (VR, the VR keyboard)
     #[serde(default)]
     windows_only: bool,
+    /// Not fetched or staged on Windows (llama.cpp's server: only its Linux build is wired and tested)
+    #[serde(default)]
+    linux_only: bool,
     linux: Option<Linux>,
 }
 
@@ -182,8 +186,10 @@ fn extract_wheel(wheel: &Path, files: &[String], dest: &Path, relative_to: Optio
     Ok(())
 }
 
-/// The `files` of a 7z archive (librime's releases) into `dest`, by Windows' own tar (bsdtar reads 7z)
-fn extract_7z(archive: &Path, files: &[String], dest: &Path) -> Result<()> {
+/// The `files` of a 7z archive (librime's releases, by Windows' own tar: bsdtar reads 7z) or a .tar.gz
+/// (llama.cpp's Linux releases) into `dest`. A file that is a symlink in the archive (a library's
+/// soname) is copied as the file it points to.
+fn extract_unpacked(archive: &Path, files: &[String], dest: &Path) -> Result<()> {
     let unpacked = archive.with_extension("d");
     if !unpacked.is_dir() {
         let tmp = archive.with_extension("d.part");
@@ -191,11 +197,17 @@ fn extract_7z(archive: &Path, files: &[String], dest: &Path) -> Result<()> {
             fs::remove_dir_all(&tmp)?;
         }
         fs::create_dir_all(&tmp)?;
-        let tar = Path::new(&std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into())).join(r"System32\tar.exe");
-        let ok = std::process::Command::new(&tar).arg("-xf").arg(archive).arg("-C").arg(&tmp).status()
-            .with_context(|| format!("run {}", tar.display()))?.success();
-        if !ok {
-            bail!("{} could not unpack {}", tar.display(), archive.display());
+        if archive.to_string_lossy().ends_with(".tar.gz") {
+            // tar refuses paths outside `tmp` (`..`, symlinks that lead out)
+            tar::Archive::new(flate2::read::GzDecoder::new(fs::File::open(archive)?)).unpack(&tmp)
+                .with_context(|| format!("unpack {}", archive.display()))?;
+        } else {
+            let tar = Path::new(&std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into())).join(r"System32\tar.exe");
+            let ok = std::process::Command::new(&tar).arg("-xf").arg(archive).arg("-C").arg(&tmp).status()
+                .with_context(|| format!("run {}", tar.display()))?.success();
+            if !ok {
+                bail!("{} could not unpack {}", tar.display(), archive.display());
+            }
         }
         fs::rename(&tmp, &unpacked)?;
     }
@@ -246,6 +258,8 @@ fn fetch_native(cuda: bool, amd: bool) -> Result<()> {
     let mut table: BTreeMap<String, Entry> = toml::from_str(&fs::read_to_string(native.join("third_party.toml"))?)?;
     if cfg!(not(windows)) {
         table = table.into_iter().filter_map(|(name, e)| Some((name, e.for_linux()?))).collect();
+    } else {
+        table.retain(|_, e| !e.linux_only);
     }
     let root = native.join("third_party");
     let cache = root.join(".cache");
@@ -276,8 +290,8 @@ fn fetch_native(cuda: bool, amd: bool) -> Result<()> {
                 cached = cache.join(format!("{name}-{}.whl", e.version));
                 std::io::copy(&mut wheel, &mut fs::File::create(&cached)?)?;
             }
-            if archive.ends_with(".7z") {
-                extract_7z(&cached, &e.files, &dest)?;
+            if archive.ends_with(".7z") || archive.ends_with(".tar.gz") {
+                extract_unpacked(&cached, &e.files, &dest)?;
             } else {
                 extract_wheel(&cached, &e.files, &dest, e.relative_to.as_deref())?;
             }
@@ -375,7 +389,7 @@ fn copy_dlls(from: &Path, dest: &Path) -> Result<()> {
 
 /// The sidecar as installed: `<exe_name>` and `_internal` (CUDA DLLs with --cuda, ct2-rocm/ with --amd),
 /// the translators' settings, SudachiPy's resources and dictionary, the overlay's fonts, Silero VAD,
-/// speech.cpp and the OCR models. Everything but the repository's files comes from fetch-native.
+/// speech.cpp, llama.cpp's server (Linux) and the OCR models. Everything but the repository's files comes from fetch-native.
 fn stage_sidecar(out: &Path, release: bool, cuda: bool, amd: bool, exe_name: &str, weights: Option<PathBuf>) -> Result<()> {
     let native = native_dir();
     let built = native.join("target").join(if release { "release" } else { "debug" });
@@ -432,6 +446,19 @@ fn stage_sidecar(out: &Path, release: bool, cuda: bool, amd: bool, exe_name: &st
     let speech_files: &[&str] = if cfg!(windows) { &["speech.exe", "speech.dll"] } else { &["speech"] };
     for name in speech_files {
         fs::copy(third_party.join("speech-cpp").join(name), speech.join(name)).context("speech-cpp: run fetch-native")?;
+    }
+    // llama.cpp's server (an optional local translation engine; Linux only for now): llama-server with
+    // its libraries and the ggml backends (Vulkan, the CPU variants) it loads from its own folder
+    // (RUNPATH $ORIGIN)
+    if cfg!(not(windows)) {
+        let llama = internal.join("llama");
+        fs::create_dir_all(&llama)?;
+        for entry in fs::read_dir(third_party.join("llama-cpp")).context("llama-cpp: run fetch-native")? {
+            let path = entry?.path();
+            if path.is_file() {
+                fs::copy(&path, llama.join(path.file_name().unwrap()))?;
+            }
+        }
     }
     if amd {
         let rocm = internal.join("ct2-rocm");
@@ -681,6 +708,48 @@ mod tests {
         assert_eq!((speech.files.as_slice(), speech.notices.len()), (&["speech".to_string()][..], 3));
         assert!(linux["numpy"].wheel.contains("manylinux") && linux["onnxruntime"].wheel.contains("manylinux"));
         assert!(linux["sudachidict-full"].url.is_some() && linux["faster-whisper"].wheel.ends_with("-none-any.whl"));
+        let llama = &linux["llama-cpp"];
+        assert!(llama.linux_only && llama.url.as_deref().is_some_and(|u| u.ends_with("-bin-ubuntu-vulkan-x64.tar.gz")));
+        assert!(llama.files.iter().any(|f| f.ends_with("/llama-server")) && llama.notices.len() == 2);
+    }
+
+    /// A .tar.gz like llama.cpp's: a soname that is a symlink in the archive becomes a copy of its
+    /// target, `*` takes the files with that prefix, the rest stays out, the executable bit stays
+    #[test]
+    fn tar_gz_files() {
+        let dir = std::env::temp_dir().join(format!("xtask-tar-gz-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let out = dir.join("out");
+        fs::create_dir_all(&out).unwrap();
+        let archive = dir.join("llama.tar.gz");
+        let gz = flate2::write::GzEncoder::new(fs::File::create(&archive).unwrap(), flate2::Compression::default());
+        let mut tar = tar::Builder::new(gz);
+        for path in ["r/llama-server", "r/libllama.so.1.1.1", "r/libggml-cpu-haswell.so", "r/llama-cli"] {
+            let mut h = tar::Header::new_gnu();
+            h.set_size(path.len() as u64);
+            h.set_mode(0o755);
+            tar.append_data(&mut h, path, path.as_bytes()).unwrap();
+        }
+        let mut h = tar::Header::new_gnu();
+        h.set_entry_type(tar::EntryType::Symlink);
+        h.set_size(0);
+        tar.append_link(&mut h, "r/libllama.so.1", "libllama.so.1.1.1").unwrap();
+        tar.into_inner().unwrap().finish().unwrap();
+
+        extract_unpacked(&archive, &["r/llama-server", "r/libllama.so.1", "r/libggml-cpu-*"].map(String::from), &out).unwrap();
+        let mut names: Vec<String> = fs::read_dir(&out).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+        names.sort();
+        assert_eq!(names, ["libggml-cpu-haswell.so", "libllama.so.1", "llama-server"]);
+        let lib = out.join("libllama.so.1");
+        assert!(!lib.symlink_metadata().unwrap().is_symlink());
+        assert_eq!(fs::read(&lib).unwrap(), b"r/libllama.so.1.1.1");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(fs::metadata(out.join("llama-server")).unwrap().permissions().mode() & 0o111, 0o111);
+        }
+        assert!(extract_unpacked(&archive, &["r/llama-quantize".to_string()], &out).is_err());
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

@@ -9,6 +9,7 @@
 # Linux: an entry's [<name>.linux] table (wheel or url, sha256, files, extra notices) replaces its
 # package on Linux; the rest (version, licenses, headers, notices) is shared. Entries without one are
 # platform-independent data. windows_only entries (VR, the VR keyboard), CUDA and AMD are skipped.
+# linux_only entries (llama.cpp's server) are skipped on Windows.
 
 [ctranslate2]
 version = "4.9.0"
@@ -218,6 +219,33 @@ sha256 = "bde09ed161fef45da2194cba70601aab33ca6fdfe6eed2e3d95efd15b48561f9"
 url = "https://github.com/nyosegawa/speech.cpp/releases/download/v0.11.3/speech-0.11.3-linux-x64-vulkan.zip"
 sha256 = "29f52d271c2f475e98b38679aebc03d493394912bbd09f24b9d49818ab6cee81"
 files = ["speech"]
+
+[llama-cpp]
+# llama.cpp's server (MIT) for local LLM translation (PLaMo 3 Translate GGUF), staged in _internal/llama/.
+# The Ubuntu Vulkan build of release b13171 (commit 88405c1af): llama-server, the libraries it links
+# (sonames; RUNPATH $ORIGIN) and the ggml backends it loads from its own folder: Vulkan when the
+# system's libvulkan.so.1 finds a device, else the best CPU variant. It also needs the system's
+# libstdc++ (GLIBCXX_3.4.30), libgomp.so.1 and OpenSSL 3 (libssl.so.3, libcrypto.so.3). The notices
+# are those `llama licenses` of this build prints (llama.cpp, cpp-httplib, nlohmann/json).
+version = "b13171"
+linux_only = true
+url = "https://github.com/ggml-org/llama.cpp/releases/download/b13171/llama-b13171-bin-ubuntu-vulkan-x64.tar.gz"
+sha256 = "40233e459624654c2d05cc4e43df51c3072be4ac255e3d83e69380fe1a2708b0"
+files = ["llama-b13171/llama-server", "llama-b13171/libllama-server-impl.so", "llama-b13171/libllama-common.so.1",
+         "llama-b13171/libllama.so.1", "llama-b13171/libmtmd.so.1", "llama-b13171/libggml.so.1",
+         "llama-b13171/libggml-base.so.1", "llama-b13171/libggml-vulkan.so", "llama-b13171/libggml-cpu-*"]
+license_url = "https://raw.githubusercontent.com/ggml-org/llama.cpp/88405c1afe4557e6e90e078650d94d61a3a568aa/LICENSE"
+license_sha256 = "94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d"
+
+[[llama-cpp.notices]]
+name = "cpp-httplib-LICENSE"
+url = "https://raw.githubusercontent.com/ggml-org/llama.cpp/88405c1afe4557e6e90e078650d94d61a3a568aa/vendor/cpp-httplib/LICENSE"
+sha256 = "4b45cbe16d7b71b89ae6127e26e0d90a029198ca5e958ad8e3d0b8bbed364d8b"
+
+[[llama-cpp.notices]]
+name = "nlohmann-json-LICENSE"
+url = "https://raw.githubusercontent.com/ggml-org/llama.cpp/88405c1afe4557e6e90e078650d94d61a3a568aa/licenses/LICENSE-jsonhpp"
+sha256 = "c0d068392ea65358b798b8c165103560f06e9e3b38c4ab4e2d8810a7b931af86"
 
 [rapidocr]
 # RapidOCR 3.9.2 が同梱しているモデル (PP-OCRv6 small と向きの判定)
