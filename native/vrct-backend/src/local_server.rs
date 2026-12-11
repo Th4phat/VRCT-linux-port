@@ -147,6 +147,12 @@ impl LocalServer {
     /// the process ends first (with its exit status) or does not answer within `ready_timeout` (then
     /// it is killed).
     pub fn start(exe: &Path, args: &[String], health_path: &str, ready_timeout: Duration, log: &Path) -> Result<LocalServer> {
+        Self::start_with(exe, args, &[], health_path, ready_timeout, log)
+    }
+
+    /// `start`, the server getting the environment variables `env` too
+    pub fn start_with(exe: &Path, args: &[String], env: &[(&str, &str)], health_path: &str, ready_timeout: Duration,
+                      log: &Path) -> Result<LocalServer> {
         // ponytail: another process may take the port between here and the server's bind; the server then ends and the error says so
         let port = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).context("find a free port")?.local_addr()?.port();
         if let Some(parent) = log.parent() {
@@ -156,6 +162,7 @@ impl LocalServer {
         let mut command = Command::new(exe);
         command
             .args(args.iter().map(|a| a.replace("{port}", &port.to_string())))
+            .envs(env.iter().copied())
             .current_dir(exe.parent().unwrap_or(Path::new(".")))
             .stdin(Stdio::null())
             .stdout(log_file.try_clone()?)
@@ -243,7 +250,9 @@ pub fn start_llama(exe: &Path, args: &[String], ready_timeout: Duration, log: &P
     loop {
         tries += 1;
         let offset = std::fs::metadata(log).map_or(0, |m| m.len());
-        let e = match LocalServer::start(exe, args, "/health", ready_timeout, log) {
+        // the server runs on the CPU here, yet its Vulkan backend loads every Vulkan driver at start
+        // (79 MB with PLaMo 3 Translate 0.8B, measured): the loader is told to offer none
+        let e = match LocalServer::start_with(exe, args, &[("VK_LOADER_DRIVERS_DISABLE", "*")], "/health", ready_timeout, log) {
             Ok(server) => return Ok(server),
             Err(e) => e,
         };
@@ -258,9 +267,10 @@ pub fn start_llama(exe: &Path, args: &[String], ready_timeout: Duration, log: &P
 /// llama.cpp's server with the GGUF `model` on the CPU on a free port, ready to answer /v1/completions
 pub fn start_llama_server(exe: &Path, model: &Path, log: &Path) -> Result<LocalServer> {
     // measured with PLaMo 3 Translate 0.8B Q4_K_M: --no-repack 787 MB instead of 1041 MB; -cram 0 (no
-    // prompt cache in RAM) gives the same answer to the same text every time. ponytail: 4 threads as
-    // speech.cpp's; the GPU (Vulkan) is not offered yet
-    let args = ["-m", &model.to_string_lossy(), "--host", "127.0.0.1", "--port", "{port}", "-c", "4096", "-np", "1", "-t", "4",
+    // prompt cache in RAM) gives the same answer to the same text every time; 3 threads take 13% less
+    // CPU time than 4 for the same answers, 33 ms later on a short sentence (memory-bound decoding).
+    // ponytail: the GPU (Vulkan) is not offered yet
+    let args = ["-m", &model.to_string_lossy(), "--host", "127.0.0.1", "--port", "{port}", "-c", "4096", "-np", "1", "-t", "3",
                 "-cram", "0", "--no-repack", "--device", "none", "--no-webui"].map(String::from);
     start_llama(exe, &args, LLAMA_READY_TIMEOUT, log).map_err(|e| anyhow!("llama.cpp server: {e:#}"))
 }
