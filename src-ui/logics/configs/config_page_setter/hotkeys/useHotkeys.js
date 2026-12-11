@@ -3,7 +3,11 @@ import { useStdoutToPython } from "@useStdoutToPython";
 import { useNotificationStatus } from "@logics_common";
 import { useMainFunction } from "@logics_main";
 import { register, unregister, unregisterAll, isRegistered } from "@tauri-apps/plugin-global-shortcut";
+import { invoke } from "@tauri-apps/api/core";
 import { useI18n } from "@useI18n";
+
+// false under Wayland, where no global hotkey fires (src-tauri: global_shortcuts_available)
+export const global_shortcuts_available = invoke("global_shortcuts_available").catch(() => true);
 
 export const useHotkeys = () => {
     const appWindow = store.appWindow;

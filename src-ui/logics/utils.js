@@ -1,3 +1,7 @@
+// Built for Linux (vite.config.js define): VR, OCR capture, the web translators, the GPU editions
+// and the installer update are Windows-only
+export const IS_LINUX = import.meta.env.TAURI_ENV_PLATFORM === "linux";
+
 export const arrayToObject = (array) => {
     return array.reduce((obj, item) => {
         obj[item] = item;

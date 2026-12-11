@@ -5,7 +5,7 @@ import { useEffect, useRef } from "react";
 import { useStdoutToPython } from "@useStdoutToPython";
 import { useReceiveRoutes } from "@useReceiveRoutes";
 import { store, useStore_SelectableFontFamilyList } from "@store";
-import { arrayToObject } from "@utils";
+import { arrayToObject, IS_LINUX } from "@utils";
 
 import {
     useNotificationStatus,
@@ -61,8 +61,22 @@ const useStartPython = () => {
     const { showNotification_Success, showNotification_Error } = useNotificationStatus();
 
     const asyncStartPython = async () => {
-        const command = Command.sidecar("bin/VRCT-sidecar");
+        // Linux: the AppImage's AppRun puts its usr/lib on LD_LIBRARY_PATH; the backend links through its
+        // rpath, and the programs it starts (speech with the host's Vulkan driver, xdg-open) need the host's
+        // libraries. shortcut: a user-set LD_LIBRARY_PATH is dropped too, keep the part after AppRun's entries if that is ever needed
+        const command = Command.sidecar("bin/VRCT-sidecar", [], IS_LINUX ? { env: { LD_LIBRARY_PATH: "" } } : undefined);
         command.on("error", error => console.error(`error: "${error}"`));
+        const showFatalError = (line) => showNotification_Error(
+            `An error occurred. Please restart VRCT or contact the developers. The last line:${JSON.stringify(line)}`, { hide_duration: null }
+        );
+        // Linux: a backend that cannot start may exit without a stderr line (e.g. no _internal: exit 1,
+        // the trace is in <data dir>/error.log); without a notice the splash would stay up
+        let is_stderr_reported = false;
+        if (IS_LINUX) {
+            command.on("close", ({ code, signal }) => {
+                if ((code !== 0 || signal !== null) && !is_stderr_reported) showFatalError(`exit code ${code}, signal ${signal}`);
+            });
+        }
         command.stdout.on("data", (line) => {
             // Windows上のPython(CRLF)とTauriのread_line(\rまたは\nで区切る仕様)により、
             // バッファ境界等で改行単体('\n')が空行として渡ることがある。
@@ -89,9 +103,8 @@ const useStartPython = () => {
                 console.warn("stderr (warning, ignored)", line);
                 return;
             }
-            showNotification_Error(
-                `An error occurred. Please restart VRCT or contact the developers. The last line:${JSON.stringify(line)}`, { hide_duration: null }
-            );
+            is_stderr_reported = true;
+            showFatalError(line);
             console.error("stderr", line);
         });
         const backend_subprocess = await command.spawn();

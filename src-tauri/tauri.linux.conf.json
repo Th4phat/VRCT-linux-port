@@ -1,0 +1,32 @@
+{
+    "$schema": "https://schema.tauri.app/config/2",
+    "app": {
+        "security": {
+            "capabilities": [
+                "default",
+                "vrct-capability",
+                {
+                    "identifier": "vrct-linux-open-links",
+                    "description": "The shell plugin opens <a target=_blank> links (the Linux updater links to the release page)",
+                    "windows": ["main"],
+                    "permissions": ["shell:allow-open"]
+                }
+            ]
+        }
+    },
+    "bundle": {
+        "targets": ["appimage"],
+        "resources": {
+            "bin/_internal": null,
+            "THIRD_PARTY_LICENSES.txt": null
+        },
+        "linux": {
+            "appimage": {
+                "files": {
+                    "/usr/bin/_internal": "bin/_internal",
+                    "/usr/bin/_internal/licenses/rust-crates-app.txt": "THIRD_PARTY_LICENSES.txt"
+                }
+            }
+        }
+    }
+}

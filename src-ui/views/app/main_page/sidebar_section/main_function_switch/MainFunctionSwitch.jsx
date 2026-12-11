@@ -10,6 +10,7 @@ import {
     useMainFunction,
 } from "@logics_main";
 import { ToggleSwitch } from "@common_components";
+import { IS_LINUX } from "@utils";
 
 export const MainFunctionSwitch = () => {
     const { t } = useI18n();
@@ -51,7 +52,7 @@ export const MainFunctionSwitch = () => {
             currentState: currentOcrCaptureStatus,
             toggleFunction: toggleOcrCapture,
         },
-    ];
+    ].filter(item => !IS_LINUX || item.switch_id !== "ocr");
 
     return (
         <div className={styles.container}>

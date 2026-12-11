@@ -23,7 +23,8 @@
 
 html, body {
     height: 100%;
-    font-family: var(--font_family); /* If not found the font family where 'root:' that is selected by user*/
+    font-family: var(--font_family), sans-serif; /* If not found the font family where 'root:' that is selected by user*/
+    /* sans-serif: when the selected font is missing (Yu Gothic UI on Linux); fontconfig picks a CJK-capable face per glyph */
     border-radius: 10px; /* fixed by px */
     overflow: hidden;
 }

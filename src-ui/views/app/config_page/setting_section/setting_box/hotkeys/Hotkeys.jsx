@@ -1,9 +1,14 @@
-import { useHotkeys } from "@logics_configs";
+import { useEffect, useState } from "react";
+import { useHotkeys, global_shortcuts_available } from "@logics_configs";
 import styles from "./Hotkeys.module.scss";
 import { HotkeysEntryContainer } from "../_templates/Templates";
 import { useI18n } from "@useI18n";
 export const Hotkeys = () => {
     const { t } = useI18n();
+    const [is_available, setIsAvailable] = useState(true);
+    useEffect(() => { global_shortcuts_available.then(setIsAvailable); }, []);
+    // shortcut: English only (no locale key yet), add one to locales/*.yml
+    if (!is_available) return <p className={styles.disabled_notice}>Global hotkeys are not available in a Wayland session. Log in to an X11 session to use them.</p>;
     return (
         <div className={styles.container}>
             <p className={styles.disabled_notice}>{t("config_page.hotkeys.disabled_notice")}</p>

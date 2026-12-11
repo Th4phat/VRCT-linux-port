@@ -28,7 +28,11 @@
     "release": "npm run build && cd native && cargo run -q --release -p xtask -- release-zip --out ../VRCT.zip",
     "release-cuda": "npm run build-cuda && cd native && cargo run -q --release -p xtask -- release-zip --out ../VRCT_cuda.zip",
     "release-amd": "npm run build-amd && cd native && cargo run -q --release -p xtask -- release-zip --out ../VRCT_amd.zip",
-    "release-all": "npm run release && npm run release-cuda && npm run release-amd"
+    "release-all": "npm run release && npm run release-cuda && npm run release-amd",
+    "build-sidecar-linux": "sh scripts/build-linux.sh sidecar",
+    "dev-linux": "npm run build-sidecar-linux && npm run dev-ui-linux",
+    "dev-ui-linux": "npm-run-all --parallel vite tauri-dev",
+    "build-linux": "sh scripts/build-linux.sh appimage"
   },
   "dependencies": {
     "@babel/standalone": "7.27.0",

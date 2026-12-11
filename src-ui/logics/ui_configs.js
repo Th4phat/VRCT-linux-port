@@ -1,3 +1,5 @@
+import { IS_LINUX } from "./utils";
+
 export const ui_configs = {
     brand_color_hex: "#48A495",
     mic_threshold_min: 0,
@@ -78,7 +80,8 @@ export const translator_status = [
     { id: "LMStudio", label: `LMStudio`, is_available: false },
     { id: "Ollama", label: `Ollama`, is_available: false },
     { id: "OpenAI_Compatible", label: `OpenAI Compatible`, is_available: false },
-];
+// Google, Bing and Papago are a Windows-only binary
+].filter(({ id }) => !IS_LINUX || !["Google", "Bing", "Papago"].includes(id));
 
 export const ctranslate2_weight_type_status = [
     { id: "m2m100_418M-ct2-int8", capacity: "418MB"},

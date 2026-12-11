@@ -97,6 +97,7 @@ fn ignore_text_scale<R: Runtime>(window: &tauri::WebviewWindow<R>, scale: f64) {
     let _ = (window, scale);
 }
 
+#[cfg(windows)]
 fn startup_log_path(executable_path: &Path) -> PathBuf {
     executable_path
         .parent()
@@ -105,11 +106,34 @@ fn startup_log_path(executable_path: &Path) -> PathBuf {
         .join("startup.log")
 }
 
+#[cfg(windows)]
+fn startup_log_file() -> Option<PathBuf> {
+    std::env::current_exe().ok().map(|executable_path| startup_log_path(&executable_path))
+}
+
+// Not beside the executable: an AppImage is read-only
+#[cfg(not(windows))]
+fn startup_log_file() -> Option<PathBuf> {
+    data_dir(|name| std::env::var_os(name)).map(|dir| dir.join("logs").join("startup.log"))
+}
+
+// The one writable root, the same rule as the backend's config::data_dir(): $VRCT_DATA_DIR if set
+// and non-empty, else $XDG_DATA_HOME/vrct if absolute, else $HOME/.local/share/vrct
+#[cfg(not(windows))]
+fn data_dir(var: impl Fn(&str) -> Option<std::ffi::OsString>) -> Option<PathBuf> {
+    if let Some(dir) = var("VRCT_DATA_DIR").filter(|dir| !dir.is_empty()) {
+        return Some(dir.into());
+    }
+    if let Some(dir) = var("XDG_DATA_HOME").map(PathBuf::from).filter(|dir| dir.is_absolute()) {
+        return Some(dir.join("vrct"));
+    }
+    var("HOME").filter(|home| !home.is_empty()).map(|home| Path::new(&home).join(".local/share/vrct"))
+}
+
 fn startup_log(message: &str) {
-    let Ok(executable_path) = std::env::current_exe() else {
+    let Some(log_path) = startup_log_file() else {
         return;
     };
-    let log_path = startup_log_path(&executable_path);
     let Some(log_directory) = log_path.parent() else {
         return;
     };
@@ -157,7 +181,7 @@ pub fn run() {
         })
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![get_font_list, set_vr_panel_window])
+        .invoke_handler(tauri::generate_handler![get_font_list, set_vr_panel_window, global_shortcuts_available])
         .run(tauri::generate_context!());
     match result {
         Ok(()) => startup_log("VRCT event loop ended"),
@@ -168,6 +192,14 @@ pub fn run() {
     }
 }
 
+
+// The global-shortcut plugin grabs keys on the X11 root window. Without X11 its key thread ends and
+// every registration still reports success; on Xwayland a grab only sees keys while an X11 window
+// has focus. Either way nothing fires globally, so hotkeys are offered only on X11
+#[tauri::command]
+fn global_shortcuts_available() -> bool {
+    cfg!(not(target_os = "linux")) || (std::env::var_os("WAYLAND_DISPLAY").is_none() && std::env::var_os("DISPLAY").is_some())
+}
 
 // VR UI の ON/OFF に合わせて、VR画面のウィンドウを作る・消す (メイン画面が設定に合わせて呼ぶ)。
 // ウィンドウを作るので async にする (同期コマンドから作ると Windows で固まることがある)
@@ -181,6 +213,8 @@ static VR_PANEL_LOCK: tauri::async_runtime::Mutex<()> = tauri::async_runtime::Mu
 async fn set_vr_panel_window(app: tauri::AppHandle, open: bool) -> Result<(), String> {
     let _guard = VR_PANEL_LOCK.lock().await;
     match (open, app.get_webview_window("vr_panel")) {
+        // The VR panel is captured by the Windows-only overlay backend
+        (true, None) if cfg!(not(windows)) => Err("the VR panel is only available on Windows".into()),
         (true, None) => create_vr_panel_window(&app).map_err(|error| {
             startup_log(&format!("VR panel window creation failed: {error}"));
             error.to_string()
@@ -204,8 +238,18 @@ async fn set_vr_panel_window(app: tauri::AppHandle, open: bool) -> Result<(), St
 
 
 use font_kit::{source::SystemSource};
+#[cfg(windows)]
 use std::collections::HashSet;
 
+// fontconfig gives the same families without loading every face (measured here: 716 faces,
+// 277 families, 7-10 ms instead of 0.46-0.96 s)
+#[cfg(not(windows))]
+#[tauri::command]
+async fn get_font_list() -> Vec<String> {
+    SystemSource::new().all_families().unwrap_or_default()
+}
+
+#[cfg(windows)]
 #[tauri::command]
 async fn get_font_list() -> Vec<String> {
     let source = SystemSource::new();
@@ -224,14 +268,28 @@ async fn get_font_list() -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(windows)]
     use super::startup_log_path;
     use std::path::Path;
 
+    #[cfg(windows)]
     #[test]
     fn startup_log_is_stored_next_to_the_application() {
         assert_eq!(
             startup_log_path(Path::new(r"C:\VRCT\VRCT.exe")),
             Path::new(r"C:\VRCT\logs\startup.log")
         );
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn data_dir_follows_the_override_then_xdg_then_home() {
+        fn dir(env: &[(&str, &str)]) -> Option<std::path::PathBuf> {
+            super::data_dir(|name| env.iter().find(|(key, _)| *key == name).map(|(_, value)| (*value).into()))
+        }
+        assert_eq!(dir(&[("VRCT_DATA_DIR", "rel/data"), ("XDG_DATA_HOME", "/x"), ("HOME", "/h")]).unwrap(), Path::new("rel/data"));
+        assert_eq!(dir(&[("VRCT_DATA_DIR", ""), ("XDG_DATA_HOME", "/x"), ("HOME", "/h")]).unwrap(), Path::new("/x/vrct"));
+        assert_eq!(dir(&[("XDG_DATA_HOME", "relative"), ("HOME", "/h")]).unwrap(), Path::new("/h/.local/share/vrct"));
+        assert_eq!(dir(&[]), None);
     }
 }

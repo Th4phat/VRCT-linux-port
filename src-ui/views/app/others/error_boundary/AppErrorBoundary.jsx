@@ -17,6 +17,7 @@ import {
     UPDATE_SOFTWARE_ENDPOINTS,
 } from "@logics_common";
 import { CloseButton } from "@common_components";
+import { IS_LINUX } from "@utils";
 
 import styles from "./AppErrorBoundary.module.scss";
 
@@ -121,7 +122,13 @@ const ActionButtons = () => {
 
     return (
         <div className={styles.action_buttons_container}>
-            {is_update_available && (
+            {/* Linux: no installer, the release page instead */}
+            {is_update_available && IS_LINUX && (
+                <a className={styles.update_button} href="https://github.com/misyaguziya/VRCT/releases/latest" target="_blank" rel="noreferrer">
+                    Update Available
+                </a>
+            )}
+            {is_update_available && !IS_LINUX && (
                 <button
                     className={styles.update_button}
                     onClick={onClickUpdate}

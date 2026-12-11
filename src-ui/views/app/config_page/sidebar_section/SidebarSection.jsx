@@ -23,6 +23,7 @@ import ChatTranscribeSvg from "@images/chat_transcribe.svg?react";
 import chat_white_square from "@images/chato_white_square.png";
 
 import { VersionLabel } from "../version_label/VersionLabel.jsx";
+import { IS_LINUX } from "@utils";
 
 export const SidebarSection = () => {
     const { currentIsBreakPoint } = useStore_IsBreakPoint();
@@ -48,8 +49,8 @@ export const SidebarSection = () => {
                         <Tab tab_id="translation" isSmall={currentIsBreakPoint.data} isHovered={isHovered} />
                         <Tab tab_id="transcription" isSmall={currentIsBreakPoint.data} isHovered={isHovered} />
                         <Tab tab_id="models" isSmall={currentIsBreakPoint.data} isHovered={isHovered} />
-                        <Tab tab_id="ocr" isSmall={currentIsBreakPoint.data} isHovered={isHovered} />
-                        <Tab tab_id="vr" isSmall={currentIsBreakPoint.data} isHovered={isHovered} />
+                        {!IS_LINUX && <Tab tab_id="ocr" isSmall={currentIsBreakPoint.data} isHovered={isHovered} />}
+                        {!IS_LINUX && <Tab tab_id="vr" isSmall={currentIsBreakPoint.data} isHovered={isHovered} />}
                         <Tab tab_id="others" isSmall={currentIsBreakPoint.data} isHovered={isHovered} />
                         <Tab tab_id="hotkeys" isSmall={currentIsBreakPoint.data} isHovered={isHovered} />
                         <Tab tab_id="advanced_settings" isSmall={currentIsBreakPoint.data} isHovered={isHovered} />

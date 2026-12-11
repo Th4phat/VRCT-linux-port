@@ -18,6 +18,7 @@ import { useMainFunction } from "@logics_main";
 import { OpenQuickSettingButton } from "./_buttons/OpenQuickSettingButton";
 
 import { generateLocalizedDocumentUrl } from "@ui_configs";
+import { IS_LINUX } from "@utils";
 
 export const RightSideComponents = () => {
     const { currentUiLanguage } = useAppearance();
@@ -26,7 +27,7 @@ export const RightSideComponents = () => {
         <div className={styles.container}>
             <OpenForegroundQuickSetting />
             <OpenVrcMicMuteSyncQuickSetting />
-            <OpenOverlayQuickSetting />
+            {!IS_LINUX && <OpenOverlayQuickSetting />}
             <SoftwareUpdateAvailableButton />
             <a
                 className={styles.help_and_info_button}

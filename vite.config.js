@@ -15,6 +15,12 @@ export default defineConfig(() => {
             svgr(),
         ],
 
+        // The OS the UI is built for (src-ui/logics/utils.js IS_LINUX). Tauri sets TAURI_ENV_PLATFORM
+        // only when it runs Vite as a hook, which the npm scripts do not: else the build host
+        define: {
+            "import.meta.env.TAURI_ENV_PLATFORM": JSON.stringify(process.env.TAURI_ENV_PLATFORM || (process.platform === "win32" ? "windows" : process.platform)),
+        },
+
         // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
         //
         // 1. prevent vite from obscuring rust errors

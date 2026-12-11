@@ -21,6 +21,7 @@ import {
 } from "../_components";
 
 import { store } from "@store";
+import { IS_LINUX } from "@utils";
 
 import WarningSvg from "@images/warning.svg?react";
 import CheckMarkSvg from "@images/check_mark.svg?react";
@@ -147,6 +148,10 @@ export const Updater = () => {
         if (updateSoftware(target_compute_mode, target_version)) updateIsSoftwareUpdating(true);
     };
 
+    // Linux: no installer (the AppImage is replaced by hand), so the release page instead
+    const release_tag = filtered_releases.find((release) => release.version === target_version)?.tag;
+    const release_page_url = `https://github.com/misyaguziya/VRCT/releases${release_tag ? `/tag/${release_tag}` : ""}`;
+
     const onClickRefresh = () => {
         if (is_fetching_releases) return;
         getAvailableReleases();
@@ -168,7 +173,12 @@ export const Updater = () => {
                     current_version={currentSoftwareVersion.data}
                     target_version={target_version}
                 />
-                {summary_mode !== "up_to_date" && !is_fetching_releases && (
+                {summary_mode !== "up_to_date" && !is_fetching_releases && IS_LINUX && (
+                    <a className={styles.install_button} href={release_page_url} target="_blank" rel="noreferrer">
+                        {summary_mode === "update_available" ? t("update_modal.install_latest_button") : `${target_version} ↗`}
+                    </a>
+                )}
+                {summary_mode !== "up_to_date" && !is_fetching_releases && !IS_LINUX && (
                     <button
                         className={styles.install_button}
                         onClick={onClickInstall}
@@ -194,8 +204,8 @@ export const Updater = () => {
             </div>
 
             <div className={styles.rows}>
-                {/* 1. デバイス構成 */}
-                <div className={styles.row}>
+                {/* 1. デバイス構成 (Linux has the CPU/Vulkan build only) */}
+                {!IS_LINUX && <div className={styles.row}>
                     <LabelComponent
                         label={t("update_modal.compute_mode_label")}
                         desc={t("update_modal.compute_mode_desc")}
@@ -206,7 +216,7 @@ export const Updater = () => {
                         checked_variable={compute_mode_variable}
                         selectFunction={setTmpSelectedComputeMode}
                     />
-                </div>
+                </div>}
                 {/* 2. リリースチャンネル */}
                 <div className={styles.row}>
                     <LabelComponent

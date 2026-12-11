@@ -2,6 +2,7 @@ import { useState, useMemo, useCallback } from "react";
 import { useI18n } from "@useI18n";
 import { useStore_SelectedConfigTabId } from "@store";
 import i18n from "@root/locales/config.js";
+import { IS_LINUX } from "@utils";
 
 // 対象とする設定タブ一覧
 const VALID_TABS = [
@@ -15,7 +16,7 @@ const VALID_TABS = [
     "others",
     // "hotkeys",
     "advanced_settings",
-];
+].filter(tab => !IS_LINUX || tab !== "ocr");
 
 const TAB_LABEL_KEYS = {
     device: "config_page.side_menu_labels.device",

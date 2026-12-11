@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useHotkeys } from "@logics_configs";
+import { useHotkeys, global_shortcuts_available } from "@logics_configs";
 import { useIsBackendReady, useIsSoftwareUpdating, useIsVrctAvailable } from "@logics_common";
 
 export const GlobalHotKeyController = () => {
@@ -15,7 +15,7 @@ export const GlobalHotKeyController = () => {
         const is_vrct_available = currentIsVrctAvailable.data;
 
         if (is_vrct_available && is_backend_ready && !is_software_updating) {
-            registerShortcuts();
+            global_shortcuts_available.then(available => available && registerShortcuts());
         } else {
             unregisterAll();
         }
