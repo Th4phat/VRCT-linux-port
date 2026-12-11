@@ -655,12 +655,13 @@ fn whisper_loads(path: &std::path::Path) -> bool {
 /// checkCTranslate2Weight: the verified marker, else whether it loads on the CPU
 pub fn ctranslate2_weight_ok(app: &App, weight_type: &str) -> bool {
     let Ok(m) = weights::ctranslate2_model(weight_type) else { return false };
-    weights::check(&m.dir(&app.config.env().path_local), &ct2_loads)
+    weights::check(&m.dir(&app.config.env().path_local), &|p| weights::local_files_ok(m, p) && ct2_loads(p))
 }
 
-/// checkWhisperWeight
+/// checkWhisperWeight (of a Whisper model of the catalog)
 pub fn whisper_weight_ok(app: &App, weight_type: &str) -> bool {
-    weights::check(&app.config.env().path_local.join("weights").join("whisper").join(weight_type), &whisper_loads)
+    let Some(m) = weights::model(weight_type).filter(|m| m.family == weights::Family::Whisper) else { return false };
+    weights::check(&m.dir(&app.config.env().path_local), &|p| weights::local_files_ok(m, p) && whisper_loads(p))
 }
 
 /// The speech.cpp model `weight_type` of the catalog is on this PC (see weights::speech_loads)
@@ -669,7 +670,7 @@ pub fn speech_weight_ok(app: &App, weight_type: &str) -> bool {
 }
 
 pub fn speech_model_ok(app: &App, m: &weights::CatalogModel) -> bool {
-    weights::check(&m.dir(&app.config.env().path_local), &|p| weights::speech_loads(m, p))
+    weights::check(&m.dir(&app.config.env().path_local), &|p| weights::local_files_ok(m, p) && weights::speech_loads(m, p))
 }
 
 /// DownloadCTranslate2 / DownloadWhisper.progressBar's throttle: at 100 %, 1 % more, or 0.5 s later

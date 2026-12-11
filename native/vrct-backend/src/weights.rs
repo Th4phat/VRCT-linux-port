@@ -21,7 +21,8 @@ const BACKOFF: Duration = Duration::from_secs(2);
 // --------------------------------------------------------------------------------- the catalog
 
 /// The models VRCT has checked (native/data/model_catalog.json, `cargo xtask model-catalog-files`):
-/// each at a fixed commit, with every file's size and SHA-256. Nothing else is downloaded.
+/// each at a fixed commit, with every file's size and SHA-256. Nothing else is downloaded but the
+/// user's own entries (USER_CATALOG), held to the same rules.
 const CATALOG: &str = include_str!("../../data/model_catalog.json");
 
 /// What a model is: the settings and folder it belongs to and the tokenizer it is read with
@@ -83,6 +84,9 @@ pub struct CatalogModel {
     /// speech.cpp: the model takes a `language` (the Whisper column's code of the one candidate language); Haas-ja refuses it
     pub takes_language: bool,
     pub license: String,
+    /// never downloaded: the user puts its folder (or a link to it) at `weights/<kind>/<id>`; no
+    /// revision, the repos optional but the tokenizer's (its folder's name), the SHA-256s optional
+    pub local: bool,
     pub weights: CatalogRepo,
     /// CTranslate2: the tokenizer, kept in the Hugging Face cache layout under `tokenizer/`
     pub tokenizer: Option<CatalogRepo>,
@@ -113,16 +117,19 @@ fn hex(s: &str, len: usize) -> bool {
     s.len() == len && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
-fn parse_repo(v: &Value) -> Result<CatalogRepo> {
+/// `local`: not downloaded, so no revision (one given is not used) and the repo and SHA-256s optional
+fn parse_repo(v: &Value, local: bool) -> Result<CatalogRepo> {
     let str_of = |key: &str| v[key].as_str().map(String::from).ok_or_else(|| anyhow::anyhow!("no {key}"));
-    let (repo, revision) = (str_of("repo")?, str_of("revision")?);
+    let repo = if local && v["repo"].is_null() { String::new() } else { str_of("repo")? };
+    let revision = if local { String::new() } else { str_of("revision")? };
     let name_ok = |s: &str| !s.is_empty() && !s.starts_with('.') && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b));
-    if repo.split('/').count() != 2 || !repo.split('/').all(name_ok) {
+    if !(local && repo.is_empty()) && (repo.split('/').count() != 2 || !repo.split('/').all(name_ok)) {
         bail!("bad repo {repo}");
     }
-    if !hex(&revision, 40) {
+    if !local && !hex(&revision, 40) {
         bail!("{repo}: revision {revision} is not a commit");
     }
+    let name = if repo.is_empty() { "files" } else { repo.as_str() };
     let mut files = vec![];
     for f in v["files"].as_array().into_iter().flatten() {
         let file = CatalogFile {
@@ -130,16 +137,16 @@ fn parse_repo(v: &Value) -> Result<CatalogRepo> {
             size: f["size"].as_u64().unwrap_or(0),
             sha256: f["sha256"].as_str().unwrap_or("").to_string(),
         };
-        if !safe_path(&file.path) || file.size == 0 || !hex(&file.sha256, 64) {
-            bail!("{repo}: bad file {f}");
+        if !safe_path(&file.path) || file.size == 0 || !(hex(&file.sha256, 64) || local && file.sha256.is_empty()) {
+            bail!("{name}: bad file {f}");
         }
         if files.iter().any(|g: &CatalogFile| g.path == file.path) {
-            bail!("{repo}: {} twice", file.path);
+            bail!("{name}: {} twice", file.path);
         }
         files.push(file);
     }
     if files.is_empty() {
-        bail!("{repo}: no files");
+        bail!("{name}: no files");
     }
     Ok(CatalogRepo { repo, revision, files })
 }
@@ -151,6 +158,86 @@ fn known_language(name: &str) -> bool {
         .get(name).is_some()
 }
 
+/// A key of languages.yml["CTranslate2"] (the languages a CTranslate2 model translates)
+fn known_languages_key(key: &str) -> bool {
+    static LANGUAGES: std::sync::OnceLock<serde_yaml::Value> = std::sync::OnceLock::new();
+    LANGUAGES.get_or_init(|| serde_yaml::from_str(include_str!("../../data/translation_settings/languages/languages.yml")).expect("languages.yml"))
+        ["CTranslate2"][key]["source"].is_mapping()
+}
+
+/// One entry of a catalog, checked: only what the loaders read (faster-whisper's and CTranslate2's
+/// model.bin with their tokenizers, speech.cpp's GGUF), files under its folder only
+fn parse_model(m: &Value) -> Result<CatalogModel> {
+    let id = m["id"].as_str().unwrap_or("").to_string();
+    let id_ok = !id.is_empty() && !id.starts_with('.') && id.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b));
+    if !id_ok {
+        bail!("bad id {id:?}");
+    }
+    let family = match m["family"].as_str() {
+        Some("whisper") => Family::Whisper,
+        Some("m2m100") => Family::M2m100,
+        Some("nllb") => Family::Nllb,
+        Some("speech") => Family::Speech,
+        other => bail!("{id}: unknown family {:?} (whisper, m2m100, nllb or speech)", other.unwrap_or_default()),
+    };
+    let local = match &m["local"] {
+        Value::Null => false,
+        Value::Bool(b) => *b,
+        _ => bail!("{id}: local is a boolean"),
+    };
+    let languages = m["languages"].as_str().map(String::from);
+    let takes_language = match &m["takes_language"] {
+        Value::Null => false,
+        Value::Bool(b) if family == Family::Speech => *b,
+        _ => bail!("{id}: takes_language is a boolean of speech.cpp models"),
+    };
+    let (speech_languages, speech_name) = if family == Family::Speech {
+        let list = m["languages"].as_array().filter(|a| !a.is_empty());
+        let names: Option<Vec<String>> = list.and_then(|a| a.iter().map(|n| n.as_str().filter(|n| known_language(n)).map(String::from)).collect());
+        let name = m["speech_name"].as_str().filter(|n| !n.is_empty()).map(String::from);
+        match (names, name) {
+            (Some(names), Some(name)) => (names, Some(name)),
+            _ => bail!("{id}: speech.cpp models have languages (names of transcription_languages.json) and a speech_name"),
+        }
+    } else {
+        (vec![], None)
+    };
+    let tokenizer = if m["tokenizer"].is_null() { None } else { Some(parse_repo(&m["tokenizer"], local).map_err(|e| e.context(id.clone()))?) };
+    let ct2 = family.kind() == "ctranslate2";
+    if (languages.is_some(), tokenizer.is_some()) != (ct2, ct2) {
+        bail!("{id}: CTranslate2 models (only) have languages and a tokenizer");
+    }
+    if let Some(key) = languages.as_deref().filter(|k| !known_languages_key(k)) {
+        bail!("{id}: languages {key:?} is not a CTranslate2 key of languages.yml");
+    }
+    // the files Ct2Translator's tokenizers read, in the snapshot named by the repo
+    let needs: &[&str] = if family == Family::M2m100 { &["sentencepiece.bpe.model", "vocab.json"] } else { &["tokenizer.json"] };
+    if let Some(t) = &tokenizer {
+        if t.repo.is_empty() || !needs.iter().all(|n| t.files.iter().any(|f| f.path == *n)) {
+            bail!("{id}: the tokenizer of a {} model names its repo and has {}", family.name(), needs.join(" and "));
+        }
+    }
+    let weights = parse_repo(m, local).map_err(|e| e.context(id.clone()))?;
+    if family == Family::Speech && !weights.files[0].path.ends_with(".gguf") {
+        bail!("{id}: the first file of a speech.cpp model is its .gguf");
+    }
+    if family != Family::Speech && !weights.files.iter().any(|f| f.path == "model.bin") {
+        bail!("{id}: a {} model is in CTranslate2's format (model.bin)", family.name());
+    }
+    Ok(CatalogModel {
+        license: m["license"].as_str().unwrap_or("").to_string(),
+        id,
+        family,
+        languages,
+        speech_languages,
+        speech_name,
+        takes_language,
+        local,
+        weights,
+        tokenizer,
+    })
+}
+
 /// model_catalog.json, every entry checked (a bad one is refused, not skipped)
 pub fn parse_catalog(text: &str) -> Result<Vec<CatalogModel>> {
     let v: Value = serde_json::from_str(text)?;
@@ -159,56 +246,72 @@ pub fn parse_catalog(text: &str) -> Result<Vec<CatalogModel>> {
     }
     let mut models: Vec<CatalogModel> = vec![];
     for m in v["models"].as_array().into_iter().flatten() {
-        let id = m["id"].as_str().unwrap_or("").to_string();
-        let id_ok = !id.is_empty() && !id.starts_with('.') && id.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b));
-        if !id_ok || models.iter().any(|o| o.id == id) {
-            bail!("bad or repeated id {id:?}");
+        let model = parse_model(m)?;
+        if models.iter().any(|o| o.id == model.id) {
+            bail!("repeated id {:?}", model.id);
         }
-        let family = match m["family"].as_str() {
-            Some("whisper") => Family::Whisper,
-            Some("m2m100") => Family::M2m100,
-            Some("nllb") => Family::Nllb,
-            Some("speech") => Family::Speech,
-            other => bail!("{id}: unknown family {other:?}"),
-        };
-        let languages = m["languages"].as_str().map(String::from);
-        let takes_language = match &m["takes_language"] {
-            Value::Null => false,
-            Value::Bool(b) if family == Family::Speech => *b,
-            _ => bail!("{id}: takes_language is a boolean of speech.cpp models"),
-        };
-        let (speech_languages, speech_name) = if family == Family::Speech {
-            let list = m["languages"].as_array().filter(|a| !a.is_empty());
-            let names: Option<Vec<String>> = list.and_then(|a| a.iter().map(|n| n.as_str().filter(|n| known_language(n)).map(String::from)).collect());
-            let name = m["speech_name"].as_str().filter(|n| !n.is_empty()).map(String::from);
-            match (names, name) {
-                (Some(names), Some(name)) => (names, Some(name)),
-                _ => bail!("{id}: speech.cpp models have languages (names of transcription_languages.json) and a speech_name"),
-            }
-        } else {
-            (vec![], None)
-        };
-        let tokenizer = if m["tokenizer"].is_null() { None } else { Some(parse_repo(&m["tokenizer"]).map_err(|e| e.context(id.clone()))?) };
-        if (family.kind() == "ctranslate2") == (languages.is_none() && tokenizer.is_none()) {
-            bail!("{id}: CTranslate2 models (only) have languages and a tokenizer");
-        }
-        models.push(CatalogModel {
-            license: m["license"].as_str().unwrap_or("").to_string(),
-            weights: parse_repo(m).map_err(|e| e.context(id.clone()))?,
-            id,
-            family,
-            languages,
-            speech_languages,
-            speech_name,
-            takes_language,
-            tokenizer,
-        });
+        models.push(model);
     }
     Ok(models)
 }
 
+/// The user's catalog, beside config.json (see docs/custom_models.md)
+pub const USER_CATALOG: &str = "model_catalog.user.json";
+
+/// `models` (the built-in catalog) then the entries of a user's catalog `text` that pass
+/// parse_model and take an id not there yet. A file that does not parse adds nothing; each
+/// problem is told (the entry's id and why), none stops anything.
+pub fn with_user_models(mut models: Vec<CatalogModel>, text: &str) -> (Vec<CatalogModel>, Vec<String>) {
+    let v: Value = match serde_json::from_str(text) {
+        Ok(v) => v,
+        Err(e) => return (models, vec![format!("ignored, not JSON: {e}")]),
+    };
+    let Some(entries) = v["models"].as_array().filter(|_| v["version"] == 1) else {
+        return (models, vec![r#"ignored, not {"version": 1, "models": [...]}"#.to_string()]);
+    };
+    let built_in = models.len();
+    let mut problems = vec![];
+    for entry in entries {
+        let id = entry["id"].as_str().unwrap_or("");
+        match parse_model(entry) {
+            Ok(m) if models[..built_in].iter().any(|o| o.id == m.id) => problems.push(format!("entry {id:?} skipped: a built-in model has this id")),
+            Ok(m) if models.iter().any(|o| o.id == m.id) => problems.push(format!("entry {id:?} skipped: an earlier entry has this id")),
+            Ok(m) => models.push(m),
+            Err(e) => problems.push(format!("entry {id:?} skipped: {e:#}")),
+        }
+    }
+    (models, problems)
+}
+
+static MODELS: std::sync::OnceLock<Vec<CatalogModel>> = std::sync::OnceLock::new();
+
+/// Adds the user's models (`root`/model_catalog.user.json) to the catalog for the run: at start,
+/// before the catalog is read. No file: nothing; a problem is logged (error.log and the log
+/// stream) and the built-in models stay.
+pub fn load_user_catalog(root: &Path) {
+    let path = root.join(USER_CATALOG);
+    let tell = |problem: &str| {
+        let message = format!("{}: {problem}", path.display());
+        crate::logs::error("custom models", &message);
+        crate::ipc::print_log("Custom model catalog", &json!(message));
+    };
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
+        Err(e) => return tell(&format!("ignored, not read: {e}")),
+    };
+    let built_in = parse_catalog(CATALOG).expect("model_catalog.json");
+    let n = built_in.len();
+    let (models, problems) = with_user_models(built_in, &text);
+    problems.iter().for_each(|p| tell(p));
+    let added: Vec<&str> = models[n..].iter().map(|m| m.id.as_str()).collect();
+    crate::ipc::print_log("Custom model catalog", &json!(format!("{}: added {added:?}", path.display())));
+    if MODELS.set(models).is_err() {
+        tell("ignored, the catalog was read before");
+    }
+}
+
 pub fn catalog() -> &'static [CatalogModel] {
-    static MODELS: std::sync::OnceLock<Vec<CatalogModel>> = std::sync::OnceLock::new();
     MODELS.get_or_init(|| parse_catalog(CATALOG).expect("model_catalog.json"))
 }
 
@@ -300,6 +403,23 @@ pub fn speech_loads(m: &CatalogModel, dir: &Path) -> bool {
         size_of(&path) == f.size
             && (!f.path.ends_with(".gguf") || std::fs::File::open(&path).and_then(|mut file| file.read_exact(&mut magic)).is_ok() && &magic == b"GGUF")
     })
+}
+
+/// A local model's files are there (nothing downloaded and checked them): each of its entry at its
+/// size and SHA-256 (when given), the tokenizer's in its snapshot. Any other model: true.
+pub fn local_files_ok(m: &CatalogModel, dir: &Path) -> bool {
+    if !m.local {
+        return true;
+    }
+    let mut sets = vec![(&m.weights, dir.to_path_buf())];
+    if let Some(t) = &m.tokenizer {
+        let Ok(snapshot) = crate::hf_cache::snapshot_dir(&dir.join("tokenizer"), &t.repo) else { return false };
+        sets.push((t, snapshot));
+    }
+    sets.iter().all(|(repo, base)| repo.files.iter().all(|f| {
+        let path = f.path.split('/').fold(base.clone(), |p, part| p.join(part));
+        size_of(&path) == f.size && (f.sha256.is_empty() || sha256_of(&path).is_ok_and(|h| h == f.sha256))
+    }))
 }
 
 /// checkWhisperWeight / checkCTranslate2Weight: the marker, else whether the model loads (then the marker is written)
@@ -464,6 +584,11 @@ fn finish(part: &Path, path: &Path, sha256: &str) -> std::io::Result<bool> {
 pub fn download_model(http: &Http, endpoint: &str, root: &Path, m: &CatalogModel, loads: &dyn Fn(&Path) -> bool,
                       cancel: &AtomicBool, progress: &dyn Fn(f64), log: &dyn Fn(&str, &str)) -> Outcome {
     let dir = m.dir(root);
+    // nothing to get: the caller checks the folder the user put there
+    if m.local {
+        log("local model, not downloaded", &dir.display().to_string());
+        return Outcome::Done;
+    }
     let tokenizer = m.tokenizer.as_ref().map(|t| (t, dir.join("tokenizer").join(format!("models--{}", t.repo.replace('/', "--")))));
     let tokenizer_there = m.tokenizer.as_ref().is_none_or(|t| {
         crate::hf_cache::snapshot_dir(&dir.join("tokenizer"), &t.repo).is_ok_and(|s| t.files.iter().all(|f| s.join(&f.path).is_file()))
@@ -667,7 +792,7 @@ mod tests {
         assert!(parse_catalog(&one.replace("\"whisper\"", "\"gguf\"")).is_err(), "unknown family");
         assert!(parse_catalog(&one.replace("\"whisper\"", "\"nllb\"")).is_err(), "CTranslate2 without languages");
         // a speech.cpp model has a non-empty array of known languages and the name its server knows it by
-        let speech = |extra: &str| one.replace("\"whisper\"", "\"speech\"").replace("\"license\"", &format!("{extra}, \"license\""));
+        let speech = |extra: &str| one.replace("\"whisper\"", "\"speech\"").replace("model.bin", "m.gguf").replace("\"license\"", &format!("{extra}, \"license\""));
         let name = "\"speech_name\": \"X\"";
         assert!(parse_catalog(&speech(&format!("\"languages\": [\"Japanese\"], {name}"))).is_ok());
         for extra in [name.to_string(), format!("\"languages\": \"Japanese\", {name}"), format!("\"languages\": [], {name}"),
@@ -683,5 +808,96 @@ mod tests {
         assert!(parse_catalog(&one.replace("\"license\"", "\"takes_language\": true, \"license\"")).is_err(), "not a speech.cpp model");
         assert!(parse_catalog(&one.replace("\"a/b\"", "\"../b\"")).is_err());
         assert!(parse_catalog(&one.replace("\"version\": 1", "\"version\": 2")).is_err());
+        // only what the loaders read: CTranslate2's model.bin, a speech.cpp model's .gguf first
+        assert!(parse_catalog(&one.replace("model.bin", "config.json")).is_err(), "no model.bin");
+        assert!(parse_catalog(&speech(&base).replace("m.gguf", "m.onnx")).is_err(), "not a GGUF");
+    }
+
+    /// A local entry: no revision nor download, SHA-256 optional, the same paths refused
+    fn local(id: &str, extra: &str) -> String {
+        format!(r#"{{"id": "{id}", "family": "whisper", "license": "MIT", "local": true{extra}, "files": [{{"path": "model.bin", "size": 3}}, {{"path": "a/config.json", "size": 2}}]}}"#)
+    }
+
+    #[test]
+    fn a_local_entry_has_no_revision_and_keeps_to_its_folder() {
+        let m = parse_model(&serde_json::from_str(&local("mine", "")).unwrap()).unwrap();
+        assert!(m.local && m.weights.repo.is_empty() && m.weights.files.iter().all(|f| f.sha256.is_empty()));
+        assert_eq!(m.dir(Path::new("r")), Path::new("r/weights/whisper/mine"));
+        assert!(parse_model(&serde_json::from_str(&local("mine", r#", "repo": "org/name""#)).unwrap()).is_ok());
+        let not_bool = local("mine", "").replace(r#""local": true"#, r#""local": "yes""#);
+        assert!(parse_model(&serde_json::from_str(&not_bool).unwrap()).is_err(), "local is a boolean");
+        assert!(parse_model(&serde_json::from_str(&local("mine", r#", "repo": "../x""#)).unwrap()).is_err(), "bad repo");
+        for path in ["../model.bin", "/etc/passwd", "C:/x", r"a\\b", "a/../../b", "x.pt", "pytorch_model.bin"] {
+            let entry = local("mine", "").replace("a/config.json", path);
+            assert!(parse_model(&serde_json::from_str(&entry).unwrap()).is_err(), "{path}");
+        }
+        // a downloadable entry still needs its commit and every SHA-256
+        assert!(parse_model(&serde_json::from_str(&local("mine", "").replace("true", "false")).unwrap()).is_err());
+        // a local CTranslate2 model: its tokenizer names its repo (the folder tokenizer/models--org--name)
+        let nllb = |tokenizer: &str| local("mine", &format!(r#", "languages": "nllb-200-distilled-600M-ct2-int8", "tokenizer": {tokenizer}"#)).replace("whisper", "nllb");
+        let file = r#"[{"path": "tokenizer.json", "size": 1}]"#;
+        assert!(parse_model(&serde_json::from_str(&nllb(&format!(r#"{{"repo": "org/tok", "files": {file}}}"#))).unwrap()).is_ok());
+        for tokenizer in [format!(r#"{{"files": {file}}}"#), format!(r#"{{"repo": "../tok", "files": {file}}}"#),
+                          r#"{"repo": "org/tok", "files": [{"path": "vocab.json", "size": 1}]}"#.to_string()] {
+            assert!(parse_model(&serde_json::from_str(&nllb(&tokenizer)).unwrap()).is_err(), "{tokenizer}");
+        }
+        let unknown = nllb(&format!(r#"{{"repo": "org/tok", "files": {file}}}"#)).replace("nllb-200-distilled-600M-ct2-int8", "nope");
+        assert!(parse_model(&serde_json::from_str(&unknown).unwrap()).is_err(), "languages not in languages.yml");
+    }
+
+    #[test]
+    fn the_users_models_come_after_the_built_in_ones_and_a_bad_one_is_skipped() {
+        let built_in = || parse_catalog(CATALOG).unwrap();
+        let n = built_in().len();
+        let user = |entries: &[String]| format!(r#"{{"version": 1, "models": [{}]}}"#, entries.join(", "));
+        let (models, problems) = with_user_models(built_in(), &user(&[local("a", ""), local("base", ""), local("b", "").replace("model.bin", "../x"),
+                                                                          local("a", ""), local("c", "")]));
+        assert_eq!(models[n..].iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["a", "c"]);
+        assert_eq!(models[..n].iter().map(|m| &m.id).collect::<Vec<_>>(), built_in().iter().map(|m| &m.id).collect::<Vec<_>>());
+        assert_eq!(problems.len(), 3, "{problems:?}");
+        assert!(problems[0].starts_with(r#"entry "base" skipped: a built-in model"#), "{}", problems[0]);
+        assert!(problems[1].starts_with(r#"entry "b" skipped: "#), "{}", problems[1]);
+        assert!(problems[2].starts_with(r#"entry "a" skipped: an earlier entry"#), "{}", problems[2]);
+        // a file that does not parse, or not a version 1 catalog: the built-in models only
+        for text in ["{", "[]", r#"{"version": 2, "models": []}"#, r#"{"version": 1}"#] {
+            let (models, problems) = with_user_models(built_in(), text);
+            assert_eq!((models.len(), problems.len()), (n, 1), "{text}");
+            assert!(problems[0].starts_with("ignored"), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_local_models_files_are_checked_by_size_and_their_sha256_when_given() {
+        let dir = std::env::temp_dir().join(format!("vrct-local-files-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("a")).unwrap();
+        let m = parse_model(&serde_json::from_str(&local("mine", "")).unwrap()).unwrap();
+        assert!(!local_files_ok(&m, &dir), "no files");
+        std::fs::write(dir.join("model.bin"), b"abc").unwrap();
+        std::fs::write(dir.join("a/config.json"), b"{}").unwrap();
+        assert!(local_files_ok(&m, &dir));
+        std::fs::write(dir.join("model.bin"), b"abcd").unwrap();
+        assert!(!local_files_ok(&m, &dir), "another size");
+        std::fs::write(dir.join("model.bin"), b"abc").unwrap();
+        let sha = |s: &str| format!(r#", "sha256": "{s}""#);
+        let abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        let with = |s: &str| parse_model(&serde_json::from_str(&local("mine", "").replace(r#""size": 3"#, &format!(r#""size": 3{}"#, sha(s)))).unwrap()).unwrap();
+        assert!(local_files_ok(&with(abc), &dir));
+        assert!(!local_files_ok(&with(&"0".repeat(64)), &dir), "another SHA-256");
+        // a downloaded model's files were checked as they came
+        assert!(local_files_ok(model("base").unwrap(), Path::new("/nowhere")));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_snapshot_is_one_folder_of_snapshots() {
+        let dir = std::env::temp_dir().join(format!("vrct-snapshot-{}", std::process::id()));
+        let refs = dir.join("models--org--tok/refs");
+        std::fs::create_dir_all(&refs).unwrap();
+        for (commit, ok) in [("abc123\n", true), ("../../x", false), ("a/b", false), ("", false)] {
+            std::fs::write(refs.join("main"), commit).unwrap();
+            assert_eq!(crate::hf_cache::snapshot_dir(&dir, "org/tok").is_ok(), ok, "{commit:?}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

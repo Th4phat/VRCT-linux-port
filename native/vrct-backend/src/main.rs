@@ -158,6 +158,8 @@ fn main() -> Result<()> {
     // what the native libraries print (CTranslate2's logs, drivers) goes to error.log
     vrct_ct2::redirect_stderr(&PathBuf::from("error.log"));
 
+    // the user's models (beside config.json) before the settings that may select one
+    vrct_backend::weights::load_user_catalog(&local);
     let transcription_lang: Value = serde_json::from_str(include_str!("../../data/transcription_languages.json"))?;
     let devices = vrct_backend::devices::snapshot();
     let config = Config::new(Env {

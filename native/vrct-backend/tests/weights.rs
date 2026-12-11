@@ -48,7 +48,7 @@ fn model() -> CatalogModel {
         json!({"path": path.rsplit('/').next().unwrap(), "size": body.len(), "sha256": format!("{:x}", Sha256::digest(body))})
     };
     let catalog = json!({"version": 1, "models": [{
-        "id": "test-nllb", "family": "nllb", "languages": "x", "license": "MIT", "repo": "org/weights", "revision": WEIGHTS_REV,
+        "id": "test-nllb", "family": "nllb", "languages": "nllb-200-distilled-600M-ct2-int8", "license": "MIT", "repo": "org/weights", "revision": WEIGHTS_REV,
         "files": [entry(&format!("/org/weights/resolve/{WEIGHTS_REV}/config.json")), entry(&format!("/org/weights/resolve/{WEIGHTS_REV}/model.bin"))],
         "tokenizer": {"repo": "org/tok", "revision": TOKENIZER_REV, "files": [entry(&format!("/org/tok/resolve/{TOKENIZER_REV}/tokenizer.json"))]},
     }]});
@@ -164,6 +164,20 @@ fn a_new_download_asks_for_the_catalogs_files_only_and_names_the_tokenizer_snaps
     // the files there and loading: nothing is asked for
     let r = run(&mock, &root, "https://huggingface.co", &AtomicBool::new(false), true);
     assert_eq!((r.outcome, r.requests.len()), (Outcome::Done, 0));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// A local model (the user's catalog) is never downloaded: nothing asked for, no folder made
+#[test]
+fn a_local_model_is_not_downloaded() {
+    let mock = hub(Arc::default(), None);
+    let root = temp_dir("local");
+    let entry = json!({"id": "test-local", "family": "whisper", "license": "MIT", "local": true, "files": [{"path": "model.bin", "size": 3}]});
+    let m = weights::parse_catalog(&json!({"version": 1, "models": [entry]}).to_string()).unwrap().remove(0);
+    let http = Http::redirected(&mock.root).unwrap();
+    let outcome = weights::download_model(&http, "https://huggingface.co", &root, &m, &|_| false, &AtomicBool::new(false), &|_| {}, &|_, _| {});
+    assert_eq!((outcome, mock.take().len()), (Outcome::Done, 0));
+    assert!(!m.dir(&root).exists());
     let _ = std::fs::remove_dir_all(&root);
 }
 

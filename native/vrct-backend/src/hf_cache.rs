@@ -8,5 +8,10 @@ pub fn snapshot_dir(cache_dir: &Path, repo_id: &str) -> Result<PathBuf> {
     let repo = cache_dir.join(format!("models--{}", repo_id.replace('/', "--")));
     let refs = repo.join("refs").join("main");
     let commit = std::fs::read_to_string(&refs).with_context(|| format!("{}", refs.display()))?;
-    Ok(repo.join("snapshots").join(commit.trim()))
+    let commit = commit.trim();
+    // one folder of snapshots/, never a path out of it (a local model's refs/main is the user's)
+    if commit.is_empty() || !commit.bytes().all(|b| b.is_ascii_alphanumeric()) {
+        anyhow::bail!("{}: {commit:?} is not a commit", refs.display());
+    }
+    Ok(repo.join("snapshots").join(commit))
 }

@@ -236,7 +236,8 @@ const TranscriptionSettings = ({ t, openPicker }) => {
     const whisper_label = t("config_page.transcription.whisper_weight_type.label");
     const weights = (tr.currentWhisperWeightTypeStatus.data ?? [])
         .filter(w => w.is_downloaded)
-        .map(w => ({ id: w.id, label: `${w.id} (${w.capacity})` }));
+        // a custom model (model_catalog.user.json) has no capacity
+        .map(w => ({ id: w.id, label: w.capacity ? `${w.id} (${w.capacity})` : w.id }));
     // 区切りの秒数は「記録の上限 ≦ 無音で区切る秒数」でないとバックエンドが受け付けない
     const timeoutRows = (prefix, max_words) => {
         const record = tr[`current${prefix}RecordTimeout`];
@@ -285,7 +286,8 @@ const TranslationSettings = ({ t, openPicker }) => {
     // CTranslate2 はダウンロード済みのモデルだけ選べる (ダウンロードはデスクトップで行う)
     const weights = (tl.currentCTranslate2WeightTypeStatus.data ?? [])
         .filter(w => w.is_downloaded)
-        .map(w => ({ id: w.id, label: `${w.id} (${w.capacity})` }));
+        // a custom model (model_catalog.user.json) has no capacity
+        .map(w => ({ id: w.id, label: w.capacity ? `${w.id} (${w.capacity})` : w.id }));
     const ct2_label = t("config_page.translation.ctranslate2_weight_type.label");
     const selected_weight = tl.currentSelectedCTranslate2WeightType;
     return (
