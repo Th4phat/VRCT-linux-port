@@ -482,7 +482,11 @@ pub fn init(app: &App, escalate: impl Fn() + Send + 'static) -> Result<()> {
     add_keywords(app);
 
     ipc::log("Check Software Updated (Background)");
-    background(app, "Software update check", features::check_software_updated);
+    // Linux port: the releases are the original project's Windows installers; the port updates
+    // with git pull and scripts/install-linux.sh
+    if cfg!(windows) {
+        background(app, "Software update check", features::check_software_updated);
+    }
 
     ipc::log("Init Logger");
     if app.config.get_bool("LOGGER_FEATURE") {
