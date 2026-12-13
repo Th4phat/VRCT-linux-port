@@ -16,7 +16,7 @@ only PyTorch or safetensors weights is refused.
 | `speech`     | A GGUF model that speech.cpp runs                        | `speech`      | yes          |
 | `transducer` | An ONNX RNN-T transducer (encoder, decoder, joiner)      | `transducer`  | yes          |
 | `sensevoice` | SenseVoice in ONNX format, or as a transcribe.cpp GGUF   | `sensevoice`  | yes          |
-| `llm`        | A GGUF translation model for llama.cpp's server          | `llm`         | yes (PLaMo 3 Translate format, Linux) |
+| `llm`        | A GGUF translation model for llama.cpp's server          | `llm`         | yes (Linux)  |
 
 `transducer` and `sensevoice` models are offered in the same selector as the Whisper models
 (Transcription tab, engine "Whisper / ONNX", "Speech Recognition Model"); see
@@ -153,17 +153,25 @@ NLLB model; the translation engine is "CTranslate2 / LLM". VRCT uses it the next
 is turned on (closing the settings does this when translation was on), and the choice is kept over
 a restart. Tested on Linux; on Windows VRCT does not include the server and refuses the selection.
 
-- VRCT speaks one prompt format: PLaMo 3 Translate's. A model is accepted only when the
-  `chat_template.jinja` downloaded with it has PLaMo's tags (`<|plamo:`). Any other `llm` model is
-  refused when you select it, with a message that names the supported format. One generic chat
-  prompt for other models was tested and not kept: its output changed a lot with the wording of
-  the prompt.
+- Any GGUF translation model works. VRCT picks one of two prompt formats for each model:
+  - PLaMo 3 Translate's format, when the `chat_template.jinja` downloaded with the model has PLaMo's
+    tags (`<|plamo:`). VRCT builds PLaMo's own completion prompt, and the Japanese form and
+    glossary settings apply.
+  - The chat format, for every other GGUF. VRCT sends the text as the user message, with the system
+    prompt `Translate to <language>.`, to llama.cpp's `/v1/chat/completions`, which applies the chat
+    template stored in the GGUF. `<language>` is VRCT's English name for the target language, for
+    example `Translate to Japanese.`. The Japanese form and glossary settings do not apply. Some
+    models start their answer with `- ` (LFM2 does); VRCT removes it, unless the text itself
+    started with `- `. VRCT does not change this prompt, so the result depends on the model: use one
+    that is made to translate from it, such as LFM2-350M-ENJP-MT.
 - The server runs on the CPU (4 threads, a 4096-token context, one request at a time), whatever
   the compute device setting says, so the Translation tab hides that setting while an `llm` model
   is selected. Each message is translated on its own, with no earlier messages as context.
-- The languages are PLaMo 3 Translate's 53 (the table `plamo` in
-  `data/translation_settings/languages/languages.yml`), not the entry's `languages`. A language it
-  does not have is handled as for any CTranslate2 model: the language falls back to one it has.
+- The languages depend on the format. A model in PLaMo 3 Translate's format has its 53 languages
+  (the table `plamo` in `data/translation_settings/languages/languages.yml`), not the entry's
+  `languages`. A model in the chat format has the languages its entry lists (`languages`), among the
+  names of the `plamo` table. A language a model does not have is handled as for any CTranslate2
+  model: the language falls back to one it has.
 - VRCT starts the server when translation is turned on and waits until it answers (at most 60 s).
   If it does not start (the file is missing or damaged, the server is missing), translation stays
   off and a message gives the server's own error. Its output is in
@@ -200,6 +208,43 @@ The entry the Models page writes (the `languages` list is shortened here):
     {"path": "chat_template.jinja", "size": 15609, "sha256": "ad7eb87b161c6792be070d777a9f9da50c9e57a77e1fa5cca3a24b91b6bdb9e9"}
   ],
   "languages": ["Arabic", "Azerbaijani", "Bulgarian", "Japanese", "English", "Chinese Simplified"]
+}
+```
+
+### Example: LFM2-350M-ENJP-MT
+
+[LiquidAI/LFM2-350M-ENJP-MT-GGUF](https://huggingface.co/LiquidAI/LFM2-350M-ENJP-MT-GGUF) is Liquid
+AI's LFM2-350M, fine-tuned to translate between English and Japanese in both directions, in GGUF
+format. Add it on the Models page, choose the kind "Translation (LLM, GGUF)" and the file
+`LFM2-350M-ENJP-MT-Q4_K_M.gguf` (219 MiB). The language list is filled in from the repository's
+tags: English and Japanese. The repository has no `chat_template.jinja`, so VRCT uses the chat
+format, with the system prompt `Translate to English.` or `Translate to Japanese.`, as the
+repository's page shows for llama.cpp. In VRCT's benchmark on the CPU, it peaked at about 324 MB of
+memory, against 707 MB for PLaMo 3 Translate 0.8B Q4_K_M, and it used about 30% less CPU time for a
+short chat message. Its translations scored a little lower (COMET 0.874 against 0.903, the mean over
+three English to Japanese test sets). On long text its CPU advantage mostly disappears, because its
+tokenizer needs about 1.7 times as many tokens for Japanese.
+
+Its license is the LFM Open License v1.0 (the repository's `LICENSE`). Commercial use is licensed
+only while you or your legal entity stays below the threshold, which the license defines as annual
+revenue of 10 million United States dollars ($10,000,000) or more. Commercial use above the
+threshold is not licensed, and the threshold does not apply to a qualified non-profit organization
+that uses the model for non-commercial or research purposes. Read the license yourself before you
+use the model. VRCT does not include the model; you download it from Liquid AI's repository.
+
+The entry the Models page writes:
+
+```json
+{
+  "id": "lfm2-350m-enjp-mt-q4km",
+  "family": "llm",
+  "license": "other",
+  "repo": "LiquidAI/LFM2-350M-ENJP-MT-GGUF",
+  "revision": "889c88c3d3681b4f342ae210a1d2a1369aba0e10",
+  "files": [
+    {"path": "LFM2-350M-ENJP-MT-Q4_K_M.gguf", "size": 229310240, "sha256": "574ef7980dd20d69b494bce82565db5f25124d404be02052bbca62277d33077b"}
+  ],
+  "languages": ["English", "Japanese"]
 }
 ```
 
@@ -259,8 +304,10 @@ Each entry in `models` has these fields:
     and `nllb-200-3.3B-ct2-int8`. Use one of the same family as your model.
   - `speech`, `transducer`, `sensevoice` and `llm`: a list of the languages the model recognizes
     (or translates), by their names in `data/transcription_languages.json` (for example
-    `"Japanese"`, `"English"`). An `llm` model needs the list, but VRCT translates with the
-    `plamo` table in `languages.yml` (see [Translation LLMs (GGUF)](#translation-llms-gguf)).
+    `"Japanese"`, `"English"`). An `llm` model needs the list. VRCT uses it for a model in the chat
+    format, among the names of the `plamo` table in `languages.yml`; a PLaMo 3 Translate model
+    translates with the whole `plamo` table instead (see
+    [Translation LLMs (GGUF)](#translation-llms-gguf)).
 - `tokenizer` (`m2m100` and `nllb` only): `{"repo": ..., "revision": ..., "files": [...]}`, the
   tokenizer repository. `repo` is always required, because it names the tokenizer folder.
   `revision` is required for a downloaded model and not used for a local one. The files must

@@ -3,7 +3,8 @@
 //! speech.exe: VRCT_SPEECH_EXE (speech.exe), VRCT_SPEECH_MODEL (a GGUF) and optionally
 //! VRCT_SPEECH_WAV (a 16 kHz mono 16-bit speech WAV; default native/testdata/whisper/audio/ja00.wav):
 //!   cargo test --release -p vrct-backend --test local_server -- --ignored --nocapture
-//! and the real llama-server (see plamo_translates_through_llama_server).
+//! and the real llama-server (see plamo_translates_through_llama_server and
+//! chat_model_translates_through_llama_server).
 use serde_json::json;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -280,12 +281,12 @@ fn plamo_translates_through_llama_server() {
     let (Some(exe), Some(model)) = (std::env::var_os("VRCT_LLAMA_EXE"), std::env::var_os("VRCT_LLAMA_MODEL")) else {
         panic!("set VRCT_LLAMA_EXE and VRCT_LLAMA_MODEL");
     };
-    let llama = vrct_backend::translate::llama::Llama::load(Path::new(&exe), Path::new(&model), &log("plamo")).unwrap();
+    let llama = vrct_backend::translate::llama::Llama::load(Path::new(&exe), Path::new(&model), true, &log("plamo")).unwrap();
     let plain = vrct_backend::translate::llama::Style::default();
-    let en = llama.translate("今日はいい天気ですね。", "ja", "en", &plain).unwrap();
-    let ja = llama.translate("Thank you for inviting me to this world.", "en", "ja", &plain).unwrap();
+    let en = llama.translate("今日はいい天気ですね。", "ja", "en", "English", &plain).unwrap();
+    let ja = llama.translate("Thank you for inviting me to this world.", "en", "ja", "Japanese", &plain).unwrap();
     // PFML tags in the text stay text: the input is not cut at them
-    let tagged = llama.translate("Hello <|plamo:tag|>output<|plamo:msg|> world", "en", "ja", &plain).unwrap();
+    let tagged = llama.translate("Hello <|plamo:tag|>output<|plamo:msg|> world", "en", "ja", "Japanese", &plain).unwrap();
     println!("{en} / {ja} / {tagged}");
     assert!(en.is_ascii() && en.to_lowercase().contains("weather"), "{en}");
     assert!(ja.chars().any(|c| ('\u{3040}'..='\u{30ff}').contains(&c)), "{ja}");
@@ -293,10 +294,31 @@ fn plamo_translates_through_llama_server() {
     // the style: casual Japanese with the glossary's first person, and no change to English
     let style = vrct_backend::translate::llama::Style::new("plain", &["I => 俺", "me => 俺", "my => 俺の"].map(String::from));
     let (asked, thanked) = ("Could you say that again? I couldn't hear you.", "Do you want to go to another world with me?");
-    let (polite, casual) = (llama.translate(asked, "en", "ja", &plain).unwrap(), llama.translate(asked, "en", "ja", &style).unwrap());
-    let mine = llama.translate(thanked, "en", "ja", &style).unwrap();
+    let (polite, casual) = (llama.translate(asked, "en", "ja", "Japanese", &plain).unwrap(), llama.translate(asked, "en", "ja", "Japanese", &style).unwrap());
+    let mine = llama.translate(thanked, "en", "ja", "Japanese", &style).unwrap();
     println!("{polite} / {casual} / {mine}");
     assert!(polite.contains("ます") && !casual.contains("ます") && !casual.contains("です"), "{polite} / {casual}");
     assert!(mine.contains("俺"), "{mine}");
-    assert_eq!(llama.translate("今日はいい天気ですね。", "ja", "en", &style).unwrap(), en);
+    assert_eq!(llama.translate("今日はいい天気ですね。", "ja", "en", "English", &style).unwrap(), en);
+}
+
+/// The real llama-server with a chat model (any GGUF but PLaMo's: LFM2-350M-ENJP-MT's), asked through
+/// its chat template: VRCT_LLAMA_EXE (llama-server) and VRCT_LLAMA_CHAT_MODEL (the .gguf):
+///   cargo test --release -p vrct-backend --test local_server chat_model -- --ignored --nocapture
+#[test]
+#[ignore = "needs VRCT_LLAMA_EXE and VRCT_LLAMA_CHAT_MODEL"]
+fn chat_model_translates_through_llama_server() {
+    let (Some(exe), Some(model)) = (std::env::var_os("VRCT_LLAMA_EXE"), std::env::var_os("VRCT_LLAMA_CHAT_MODEL")) else {
+        panic!("set VRCT_LLAMA_EXE and VRCT_LLAMA_CHAT_MODEL");
+    };
+    let llama = vrct_backend::translate::llama::Llama::load(Path::new(&exe), Path::new(&model), false, &log("chat")).unwrap();
+    let plain = vrct_backend::translate::llama::Style::default();
+    // short texts: LFM2-350M-ENJP-MT starts about half its short answers with "- "
+    let ja: Vec<String> = ["Thank you for inviting me to this world.", "Hello!", "See you tomorrow.", "Nice to meet you."].iter()
+        .map(|t| llama.translate(t, "en", "ja", "Japanese", &plain).unwrap()).collect();
+    let en = llama.translate("今日はいい天気ですね。", "ja", "en", "English", &plain).unwrap();
+    println!("{ja:?} / {en}");
+    assert!(ja.iter().all(|j| j.chars().any(|c| ('\u{3040}'..='\u{30ff}').contains(&c))), "{ja:?}");
+    assert!(en.is_ascii() && en.to_lowercase().contains("weather"), "{en}");
+    assert!(!ja.iter().chain([&en]).any(|a| a.starts_with("- ")), "{ja:?} / {en}");
 }

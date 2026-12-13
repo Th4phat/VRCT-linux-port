@@ -127,11 +127,19 @@ impl Model {
 
     // ---------------------------------------------------------------- translation languages
 
-    /// getTranslationLanguagesForEngine: the source languages (CTranslate2: of the weight type)
+    /// getTranslationLanguagesForEngine: the source languages (CTranslate2: of the weight type; an llm
+    /// model not in PLaMo's format only those of PLaMo's table its catalog entry lists)
     pub fn translation_languages_for_engine(&self, config: &Config, engine: &str) -> Vec<String> {
+        let weight_type = config.get_str("CTRANSLATE2_WEIGHT_TYPE");
         let table = &self.translation_lang[engine];
-        let table = if engine == "CTranslate2" { &table[crate::weights::languages_key(&config.get_str("CTRANSLATE2_WEIGHT_TYPE"))] } else { table };
-        table["source"].as_object().map(|m| m.keys().cloned().collect()).unwrap_or_default()
+        let table = if engine == "CTranslate2" { &table[crate::weights::languages_key(&weight_type)] } else { table };
+        let languages: Vec<String> = table["source"].as_object().map(|m| m.keys().cloned().collect()).unwrap_or_default();
+        let chat = crate::weights::model(&weight_type).filter(|m| engine == "CTranslate2" && m.family == crate::weights::Family::Llm
+            && !crate::translate::llama::is_plamo(&m.dir(&config.env().path_local)));
+        match chat {
+            Some(m) => languages.into_iter().filter(|l| m.speech_languages.contains(l)).collect(),
+            None => languages,
+        }
     }
 
     pub fn is_language_supported_by_engine(&self, config: &Config, engine: &str, language: &str) -> bool {

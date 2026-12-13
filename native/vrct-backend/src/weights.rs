@@ -451,7 +451,8 @@ pub fn ctranslate2_model(id: &str) -> Result<&'static CatalogModel> {
 }
 
 /// The key of languages.yml["CTranslate2"] for a weight type (a name not in the catalog as it is);
-/// an llm model's is "plamo" (the only prompt format VRCT speaks, translate::llama)
+/// an llm model's is "plamo": PLaMo's codes serve every llm model (a chat model is told the target by
+/// VRCT's name, translate::llama, and has only the languages its entry lists, app::model)
 pub fn languages_key(weight_type: &str) -> &str {
     match model(weight_type) {
         Some(m) if m.family == Family::Llm => "plamo",

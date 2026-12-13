@@ -246,20 +246,15 @@ fn translator_setting(app: &App, name: &str, data: Data) -> Result<Reply> {
     current(app, name)
 }
 
-/// An llm model only when VRCT can run it: llama.cpp's server is bundled (Linux only) and the model
-/// takes PLaMo 3 Translate's prompt. With translation off, a running llama.cpp server stops now (its
-/// memory back); with it on, the next enable loads the new model, as with CTranslate2's.
+/// An llm model only when VRCT can run it: llama.cpp's server is bundled (Linux only). With
+/// translation off, a running llama.cpp server stops now (its memory back); with it on, the next
+/// enable loads the new model, as with CTranslate2's.
 pub fn set_ctranslate2_weight_type(app: &App, data: Data) -> Result<Reply> {
     let id = py_str(&data_or_null(data.clone()));
-    if let Some(m) = crate::weights::model(&id).filter(|m| m.family == crate::weights::Family::Llm) {
-        let not_bundled = !app.model.resources.llama_exe().is_file();
-        if not_bundled || !crate::translate::llama::is_plamo(&m.dir(&app.config.env().path_local)) {
-            let message = not_bundled.then(|| {
-                "Local LLM translation needs llama.cpp's server, which this VRCT does not include (it is bundled on Linux only).".to_string()
-            });
-            return Ok(errors::error_response("TRANSLATION_MODEL_UNSUPPORTED", app.config.get("CTRANSLATE2_WEIGHT_TYPE"),
-                                             Some(json!({"model": id})), message));
-        }
+    let llm = crate::weights::model(&id).is_some_and(|m| m.family == crate::weights::Family::Llm);
+    if llm && !app.model.resources.llama_exe().is_file() {
+        return Ok(errors::error_response("TRANSLATION_MODEL_UNSUPPORTED", app.config.get("CTRANSLATE2_WEIGHT_TYPE"),
+                                         Some(json!({"model": id})), None));
     }
     let reply = translator_setting(app, "CTRANSLATE2_WEIGHT_TYPE", data)?;
     if !app.config.get_bool("ENABLE_TRANSLATION") {

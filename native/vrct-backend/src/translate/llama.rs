@@ -1,6 +1,7 @@
 //! An llm translation model (a GGUF) on llama.cpp's server, which VRCT starts as a child process
-//! (local_server). VRCT speaks one prompt format: PLaMo 3 Translate's completion prompt (PFML3, from
-//! its model card). A model is in that format when the chat template beside its GGUF has PFML tags.
+//! (local_server). PLaMo 3 Translate gets its own completion prompt (PFML3, from its model card): a
+//! model is PLaMo when the chat template beside its GGUF has PFML tags. Any other model is asked
+//! through the server's chat API, in the chat template of its GGUF, to translate to the target.
 use crate::local_server::{start_llama_server, LocalServer};
 use anyhow::{anyhow, bail, Context, Result};
 use serde_json::{json, Value};
@@ -63,14 +64,18 @@ pub fn prompt(text: &str, source: &str, target: &str, style: &Style) -> String {
              <|plamo:tag|>output<|plamo:key|>lang<|plamo:val|>{target}{form}<|plamo:msg|>", plain(text))
 }
 
-/// The translation in a /v1/completions answer; one cut at MAX_TOKENS is logged and kept
-fn answer(body: &Value) -> Result<String> {
+/// The translation in an answer to `asked`: /v1/completions' text (PLaMo) or /v1/chat/completions'
+/// message; one cut at MAX_TOKENS is logged and kept. A chat model's leading "- " goes unless `asked`
+/// starts with one (LFM2-350M-ENJP-MT writes one on about half its short answers).
+fn answer(body: &Value, plamo: bool, asked: &str) -> Result<String> {
     let choice = &body["choices"][0];
-    let text = choice["text"].as_str().ok_or_else(|| anyhow!("no text in the answer: {body}"))?;
+    let text = if plamo { &choice["text"] } else { &choice["message"]["content"] };
+    let text = text.as_str().ok_or_else(|| anyhow!("no text in the answer: {body}"))?.trim();
     if choice["finish_reason"] == "length" {
         crate::logs::error("llama.cpp translation", &format!("cut at {MAX_TOKENS} tokens"));
     }
-    Ok(text.trim().to_string())
+    let listed = !plamo && !asked.trim_start().starts_with("- ");
+    Ok(text.strip_prefix("- ").filter(|_| listed).unwrap_or(text).to_string())
 }
 
 /// The server, and whether it was started again after it ended (once per load)
@@ -81,32 +86,43 @@ struct Running {
 
 pub struct Llama {
     start: Start,
+    /// the model takes PLaMo 3 Translate's prompt (is_plamo); else it is asked through the chat API
+    plamo: bool,
     http: reqwest::blocking::Client,
     running: Mutex<Running>,
 }
 
 impl Llama {
-    /// llama.cpp's server `exe` with the GGUF `model` (its output appended to `log`), ready to translate
-    pub fn load(exe: &Path, model: &Path, log: &Path) -> Result<Self> {
+    /// llama.cpp's server `exe` with the GGUF `model` (its output appended to `log`), ready to translate;
+    /// `plamo`: the model takes PLaMo 3 Translate's prompt (is_plamo of its folder), else the chat API
+    pub fn load(exe: &Path, model: &Path, plamo: bool, log: &Path) -> Result<Self> {
         let (exe, model, log) = (exe.to_path_buf(), model.to_path_buf(), log.to_path_buf());
-        Self::with(Box::new(move || start_llama_server(&exe, &model, &log)))
+        Self::with(Box::new(move || start_llama_server(&exe, &model, &log)), plamo)
     }
 
-    fn with(start: Start) -> Result<Self> {
+    fn with(start: Start, plamo: bool) -> Result<Self> {
         let server = start()?;
         // the server is on 127.0.0.1: no system proxy
         let http = reqwest::blocking::Client::builder().no_proxy().timeout(REQUEST_TIMEOUT).build()?;
-        Ok(Self { start, http, running: Mutex::new(Running { server: Some(server), restarted: false }) })
+        Ok(Self { start, plamo, http, running: Mutex::new(Running { server: Some(server), restarted: false }) })
     }
 
-    /// `text` from `source` to `target` (PLaMo's codes); blank text is not sent. A server that ended
-    /// (before or during this request) is started again once; after that its end is the error.
-    pub fn translate(&self, text: &str, source: &str, target: &str, style: &Style) -> Result<String> {
+    /// `text` from `source` to `target` (PLaMo's codes) in `style`; a chat model is told VRCT's name of
+    /// the target, `target_name` ("Japanese"), and has no style. Blank text is not sent. A server that
+    /// ended (before or during this request) is started again once; after that its end is the error.
+    pub fn translate(&self, text: &str, source: &str, target: &str, target_name: &str, style: &Style) -> Result<String> {
         if text.trim().is_empty() {
             return Ok(text.to_string());
         }
-        let body = json!({"prompt": prompt(text, source, target, style), "max_tokens": MAX_TOKENS, "temperature": 0,
-                          "stop": ["<|plamo:tag|>", "<|plamo:bos|>"]});
+        let (path, body) = if self.plamo {
+            ("completions", json!({"prompt": prompt(text, source, target, style), "max_tokens": MAX_TOKENS, "temperature": 0,
+                                   "stop": ["<|plamo:tag|>", "<|plamo:bos|>"]}))
+        } else {
+            // the system prompt of LFM2-350M-ENJP-MT's card ("Translate to Japanese.")
+            ("chat/completions", json!({"messages": [{"role": "system", "content": format!("Translate to {target_name}.")},
+                                                     {"role": "user", "content": text}],
+                                        "max_tokens": MAX_TOKENS, "temperature": 0}))
+        };
         let mut running = self.running.lock().unwrap();
         loop {
             if !running.server.as_mut().is_some_and(LocalServer::is_running) {
@@ -118,11 +134,11 @@ impl Llama {
                 crate::ipc::log("llama.cpp server ended: starting it again");
                 running.server = Some((self.start)()?);
             }
-            let url = format!("{}/completions", running.server.as_ref().unwrap().base_url());
+            let url = format!("{}/{path}", running.server.as_ref().unwrap().base_url());
             match self.http.post(&url).json(&body).send() {
                 Ok(reply) => {
                     let body = reply.error_for_status().and_then(|r| r.json::<Value>()).context("llama.cpp server")?;
-                    return answer(&body);
+                    return answer(&body, self.plamo, text);
                 }
                 // no answer: taken as a server that ended, started again above (once)
                 Err(e) if !running.restarted => {
@@ -144,7 +160,8 @@ mod tests {
     const CHILD: &str = "translate::llama::tests::child";
 
     /// This test program as llama.cpp's server (started again with the name of this test; the other
-    /// runs skip it): /health answers, /v1/completions answers the request it got as its text
+    /// runs skip it): /health answers, /v1/completions and /v1/chat/completions answer the request they
+    /// got as their text
     #[test]
     fn child() {
         let args: Vec<String> = std::env::args().collect();
@@ -158,6 +175,8 @@ mod tests {
             let _ = std::io::Read::read_to_string(request.as_reader(), &mut sent);
             let body = if request.url() == "/health" {
                 "ok".to_string()
+            } else if request.url() == "/v1/chat/completions" {
+                json!({"choices": [{"message": {"role": "assistant", "content": format!(" {sent}\n")}, "finish_reason": "stop"}]}).to_string()
             } else {
                 json!({"choices": [{"text": format!(" {sent}\n"), "finish_reason": "length"}]}).to_string()
             };
@@ -165,8 +184,8 @@ mod tests {
         }
     }
 
-    /// A Llama on the fake server, and how many servers it started
-    fn fake() -> (Llama, Arc<AtomicUsize>) {
+    /// A Llama on the fake server (PLaMo or a chat model), and how many servers it started
+    fn fake(plamo: bool) -> (Llama, Arc<AtomicUsize>) {
         let count = Arc::new(AtomicUsize::new(0));
         let counted = count.clone();
         let log = std::env::temp_dir().join(format!("vrct-llama-test-{}.log", std::process::id()));
@@ -175,7 +194,7 @@ mod tests {
             let args = ["--exact", CHILD, "--nocapture", "--test-threads=1", "{port}"].map(String::from);
             LocalServer::start(&std::env::current_exe().unwrap(), &args, "/health", Duration::from_secs(30), &log)
         };
-        (Llama::with(Box::new(start)).unwrap(), count)
+        (Llama::with(Box::new(start), plamo).unwrap(), count)
     }
 
     #[cfg(unix)]
@@ -235,25 +254,46 @@ mod tests {
 
     #[test]
     fn an_answer_cut_at_the_limit_is_kept_and_one_without_text_is_an_error() {
-        assert_eq!(answer(&json!({"choices": [{"text": " Hello.\n", "finish_reason": "length"}]})).unwrap(), "Hello.");
-        assert!(answer(&json!({"error": {"message": "x"}})).is_err());
+        assert_eq!(answer(&json!({"choices": [{"text": " Hello.\n", "finish_reason": "length"}]}), true, "").unwrap(), "Hello.");
+        assert!(answer(&json!({"error": {"message": "x"}}), true, "").is_err());
+        assert!(answer(&json!({"choices": [{"text": "Hello."}]}), false, "").is_err(), "a chat answer is a message");
+    }
+
+    #[test]
+    fn a_chat_answers_leading_dash_goes_unless_the_text_has_one() {
+        let chat = |content: &str| json!({"choices": [{"message": {"role": "assistant", "content": content}, "finish_reason": "stop"}]});
+        assert_eq!(answer(&chat(" - こんにちは。\n"), false, "Hello.").unwrap(), "こんにちは。");
+        assert_eq!(answer(&chat("- Buy milk"), false, " - 牛乳を買う").unwrap(), "- Buy milk");
+        assert_eq!(answer(&chat("a - b"), false, "x").unwrap(), "a - b");
+        // PLaMo's answer stays as it is
+        assert_eq!(answer(&json!({"choices": [{"text": "- a"}]}), true, "b").unwrap(), "- a");
     }
 
     #[test]
     #[cfg(unix)]
     fn a_request_carries_the_prompt_and_a_server_that_ends_is_started_again_once() {
-        let (llama, count) = fake();
-        let sent: Value = serde_json::from_str(&llama.translate("こんにちは", "ja", "en", &Style::default()).unwrap()).unwrap();
+        let (llama, count) = fake(true);
+        let sent: Value = serde_json::from_str(&llama.translate("こんにちは", "ja", "en", "English", &Style::default()).unwrap()).unwrap();
         assert_eq!(sent, json!({"prompt": prompt("こんにちは", "ja", "en", &Style::default()), "max_tokens": MAX_TOKENS, "temperature": 0,
                                 "stop": ["<|plamo:tag|>", "<|plamo:bos|>"]}));
         // blank text: no request (none could be answered below either)
-        assert_eq!(llama.translate(" \n", "ja", "en", &Style::default()).unwrap(), " \n");
+        assert_eq!(llama.translate(" \n", "ja", "en", "English", &Style::default()).unwrap(), " \n");
         kill(&llama);
-        assert!(llama.translate("a", "en", "ja", &Style::default()).is_ok(), "started again");
+        assert!(llama.translate("a", "en", "ja", "Japanese", &Style::default()).is_ok(), "started again");
         assert_eq!(count.load(Ordering::SeqCst), 2);
         kill(&llama);
-        assert!(llama.translate("a", "en", "ja", &Style::default()).is_err());
+        assert!(llama.translate("a", "en", "ja", "Japanese", &Style::default()).is_err());
         assert_eq!(count.load(Ordering::SeqCst), 2, "not started a third time");
-        assert_eq!(llama.translate("", "en", "ja", &Style::default()).unwrap(), "");
+        assert_eq!(llama.translate("", "en", "ja", "Japanese", &Style::default()).unwrap(), "");
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_chat_model_is_told_the_target_by_name_and_gets_no_style() {
+        let (llama, _) = fake(false);
+        let style = Style::new("plain", &["I => 俺".to_string()]);
+        let sent: Value = serde_json::from_str(&llama.translate("I see", "en", "ja", "Japanese", &style).unwrap()).unwrap();
+        assert_eq!(sent, json!({"messages": [{"role": "system", "content": "Translate to Japanese."}, {"role": "user", "content": "I see"}],
+                                "max_tokens": MAX_TOKENS, "temperature": 0}));
     }
 }

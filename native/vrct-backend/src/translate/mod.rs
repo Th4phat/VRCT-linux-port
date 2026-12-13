@@ -202,7 +202,7 @@ impl Translator {
             "Google" | "Bing" | "Papago" => vrct_translator_engines::translate_text(Some(message), &translator.to_lowercase(),
                 Some(&source), Some(&target), Some(WEB_TRANSLATOR_TIMEOUT_SECONDS)).map_err(anyhow::Error::msg),
             "CTranslate2" => match (&self.llama, &self.ctranslate2) {
-                (Some(l), _) => l.translate(message, &source, &target, &self.plamo_style),
+                (Some(l), _) => l.translate(message, &source, &target, target_language, &self.plamo_style),
                 (None, Some(t)) => t.translate(message, &source, &target),
                 (None, None) => return Translation::Failed("no CTranslate2 model".into()),
             },

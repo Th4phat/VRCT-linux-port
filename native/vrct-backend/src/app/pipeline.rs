@@ -12,7 +12,7 @@ use crate::translate::llama::{self, Llama};
 use crate::translate::llm::HistoryItem;
 use crate::translate::Translation;
 use crate::translit;
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{anyhow, Context, Result};
 use serde_json::{json, Map, Value};
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
@@ -114,12 +114,9 @@ pub fn load_ctranslate2(app: &App) -> Result<()> {
         let mut translator = app.model.translator.write().unwrap();
         translator.ctranslate2 = None;
         translator.llama = None;
-        if !llama::is_plamo(&dir) {
-            bail!("{}: not in the PLaMo 3 Translate format (no chat_template.jinja with <|plamo: tags)", m.id);
-        }
         let log = root.join("logs").join(format!("llama_server_{}.log", m.id));
         crate::platform::release_freed_memory(); // the CTranslate2 model before it
-        translator.llama = Some(Llama::load(&app.model.resources.llama_exe(), &dir.join(&m.weights.files[0].path), &log)
+        translator.llama = Some(Llama::load(&app.model.resources.llama_exe(), &dir.join(&m.weights.files[0].path), llama::is_plamo(&dir), &log)
             .with_context(|| m.id.clone())?);
         return Ok(());
     }

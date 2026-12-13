@@ -124,7 +124,7 @@
    "code": "TRANSLATION_MODEL_UNSUPPORTED",
    "has_metadata": true,
    "category": "translation",
-   "message": "VRCT cannot run this translation model. It runs GGUF translation models in the PLaMo 3 Translate format only (a chat_template.jinja with <|plamo: tags).",
+   "message": "Local LLM translation needs llama.cpp's server, which this VRCT does not include (it is bundled on Linux only).",
    "severity": "error",
    "user_action_required": true
   },
