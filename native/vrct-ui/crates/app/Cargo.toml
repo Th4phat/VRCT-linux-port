@@ -1,0 +1,25 @@
+[package]
+name = "vrct-ui-app"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "VRCT"
+path = "src/main.rs"
+
+[dependencies]
+iced.workspace = true
+serde_json.workspace = true
+vrct-ui-core.workspace = true
+vrct-ui-main-page = { path = "../main-page" }
+vrct-ui-config-general = { path = "../config-general" }
+vrct-ui-config-models = { path = "../config-models" }
+vrct-ui-config-info = { path = "../config-info" }
+# already in the tree through softbuffer: only for the X11 window opacity (Appearance > Transparency)
+x11rb = "0.13"
+# already in the tree: malloc_trim after the config page closes
+libc = "0.2"
+
+[dev-dependencies]
+base64.workspace = true

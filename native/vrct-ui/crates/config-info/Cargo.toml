@@ -1,0 +1,12 @@
+[package]
+name = "vrct-ui-config-info"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+iced.workspace = true
+serde_json.workspace = true
+vrct-ui-core.workspace = true
+# already in the tree through image: decodes the pictures row by row, straight to the size they are drawn at
+png = "0.18"

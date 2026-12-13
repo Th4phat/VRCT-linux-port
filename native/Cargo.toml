@@ -9,7 +9,7 @@ members = ["xtask", "vrct-contract", "vrct-audio", "vrct-graphics", "vrct-ct2", 
 # A new member goes in both lists.
 default-members = ["xtask", "vrct-contract", "vrct-audio", "vrct-graphics", "vrct-ct2", "vrct-whisper", "vrct-ocr",
     "vrct-onnx-asr", "vrct-openvr", "vrct-overlay", "vrct-translator-engines", "vrct-ime", "vrct-backend"]
-exclude = ["poc-oscquery"]
+exclude = ["poc-oscquery", "vrct-ui"]
 
 [workspace.package]
 edition = "2021"

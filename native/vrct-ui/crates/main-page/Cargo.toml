@@ -1,0 +1,12 @@
+[package]
+name = "vrct-ui-main-page"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+iced.workspace = true
+serde_json.workspace = true
+vrct-ui-core.workspace = true
+# localtime_r for the message log's "HH:MM" (already in the tree through winit)
+libc = "0.2"

@@ -1,0 +1,25 @@
+# The iced UI (replaces the Tauri/WebKitGTK shell on Linux). Its own workspace and Cargo.lock, so the
+# backend's pins (../Cargo.lock) never move. Excluded from ../Cargo.toml.
+[workspace]
+resolver = "2"
+members = ["crates/core", "crates/app", "crates/main-page", "crates/config-general", "crates/config-models", "crates/config-info"]
+
+[workspace.package]
+edition = "2021"
+publish = false
+
+[workspace.dependencies]
+# tiny-skia (CPU) only: no wgpu, the GPU shares the system RAM. smol: the executor with the fewest
+# threads measured (see crates/core/src/lib.rs).
+iced = { version = "=0.14.0", default-features = false, features = ["tiny-skia", "x11", "wayland", "svg", "image-without-codecs", "canvas", "smol", "advanced", "selector"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+serde_json = "1"
+base64 = "0.22"
+vrct-ui-core = { path = "crates/core" }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true
+panic = "abort"

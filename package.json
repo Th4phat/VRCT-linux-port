@@ -31,7 +31,7 @@
     "release-all": "npm run release && npm run release-cuda && npm run release-amd",
     "build-sidecar-linux": "sh scripts/build-linux.sh sidecar",
     "dev-linux": "npm run build-sidecar-linux && npm run dev-ui-linux",
-    "dev-ui-linux": "npm-run-all --parallel vite tauri-dev",
+    "dev-ui-linux": "cd native/vrct-ui && VRCT_SIDECAR=../../src-tauri/bin/VRCT-sidecar-x86_64-unknown-linux-gnu cargo run --bin VRCT",
     "build-linux": "sh scripts/build-linux.sh appimage",
     "install-linux": "sh scripts/install-linux.sh"
   },

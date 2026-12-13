@@ -23,22 +23,19 @@ fi
 [ $# -eq 0 ] || { echo "usage: $0 [uninstall]" >&2; exit 2; }
 
 missing=
-for tool in cargo npm pkg-config; do
+for tool in cargo cmake pkg-config curl; do
     command -v "$tool" >/dev/null || missing="$missing $tool"
 done
-[ -n "$missing" ] || pkg-config --exists webkit2gtk-4.1 || missing=" webkit2gtk-4.1"
 if [ -n "$missing" ]; then
     echo "Missing:$missing" >&2
-    echo "Rust: https://rustup.rs   Node.js with npm: https://nodejs.org   On Debian or Ubuntu also:" >&2
-    echo "  sudo apt install build-essential cmake pkg-config curl wget file libwebkit2gtk-4.1-dev libxdo-dev \\" >&2
-    echo "    libssl-dev libayatana-appindicator3-dev librsvg2-dev libasound2-dev" >&2
+    echo "Rust: https://rustup.rs   On Debian or Ubuntu also:" >&2
+    echo "  sudo apt install build-essential cmake pkg-config curl libssl-dev libasound2-dev" >&2
     exit 1
 fi
 
 cd "$root"
-[ -d node_modules ] || npm ci
 sh scripts/build-linux.sh appimage
-appimage=$(echo src-tauri/target/release/bundle/appimage/*.AppImage)
+appimage=native/vrct-ui/target/appimage/VRCT-x86_64.AppImage
 
 mkdir -p "${bin%/*}" "${desktop%/*}" "${icon%/*}"
 # copy, then rename: a VRCT that is running keeps its old file
@@ -55,6 +52,7 @@ Exec="$bin"
 Icon=$icon
 Terminal=false
 Categories=Utility;
+StartupWMClass=VRCT
 END
 
 echo
@@ -62,6 +60,6 @@ echo "Installed. Start VRCT from the application menu, or run: $bin"
 case ":$PATH:" in
 *":$HOME/.local/bin:"*) echo "(vrct-linux is enough: ~/.local/bin is on your PATH)" ;;
 esac
-# an AppImage mounts itself with FUSE 2
-ldconfig -p 2>/dev/null | grep -q 'libfuse\.so\.2' ||
-    echo "Warning: libfuse2 is not installed, so the AppImage will not start (Ubuntu 24.04: sudo apt install libfuse2t64)"
+# the AppImage runtime is static: it mounts itself with fusermount3 or fusermount, no libfuse2
+command -v fusermount3 >/dev/null || command -v fusermount >/dev/null ||
+    echo "Warning: FUSE is not installed, so the AppImage will not start (Debian or Ubuntu: sudo apt install fuse3)"
