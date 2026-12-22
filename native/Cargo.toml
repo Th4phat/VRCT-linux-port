@@ -15,3 +15,8 @@ exclude = ["poc-oscquery", "vrct-ui"]
 edition = "2021"
 rust-version = "1.88"
 publish = false
+
+# Unwinding stays: ipc.rs answers 500 for a handler that panicked, and symbols stay for crash_trace.log
+[profile.release]
+lto = "fat"
+codegen-units = 1

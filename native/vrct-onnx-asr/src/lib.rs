@@ -115,17 +115,23 @@ fn parse_tokens(text: &str, vocab_size: usize) -> Result<Vec<String>> {
     tokens.into_iter().enumerate().map(|(id, t)| t.with_context(|| format!("tokens.txt: no id {id}"))).collect()
 }
 
-/// The first of equal maxima (numpy's argmax, std::max_element) and that logit's log-softmax
-fn argmax_logprob(logits: &[f32]) -> (usize, f32) {
+/// The first of equal maxima (numpy's argmax, std::max_element)
+fn argmax(logits: &[f32]) -> usize {
     let mut best = 0;
     for (i, &v) in logits.iter().enumerate() {
         if v > logits[best] {
             best = i;
         }
     }
+    best
+}
+
+/// log_softmax(logits)[best], for `best` the largest (argmax): an exp per token of the vocabulary,
+/// so only for a token that is kept
+fn logprob(logits: &[f32], best: usize) -> f32 {
     let max = logits[best];
     let sum: f32 = logits.iter().map(|&v| (v - max).exp()).sum();
-    (best, -sum.ln())
+    -sum.ln()
 }
 
 #[cfg(test)]
@@ -134,7 +140,9 @@ mod tests {
 
     #[test]
     fn argmax_takes_the_first_maximum() {
-        let (i, logprob) = argmax_logprob(&[0.0, 2.0, 2.0, 1.0]);
+        let logits = [0.0, 2.0, 2.0, 1.0];
+        let i = argmax(&logits);
+        let logprob = logprob(&logits, i);
         assert_eq!(i, 1);
         let expected = 2.0 - (1f32 + 2.0 * 2f32.exp() + 1f32.exp()).ln();
         assert!((logprob - expected).abs() < 1e-6, "{logprob} != {expected}");

@@ -581,11 +581,11 @@ impl Config {
     }
 
     pub fn get_bool(&self, name: &str) -> bool {
-        self.get(name).as_bool().unwrap_or(false)
+        self.0.values.lock().unwrap()[schema().1[name]].as_bool().unwrap_or(false)
     }
 
     pub fn get_str(&self, name: &str) -> String {
-        self.get(name).as_str().unwrap_or_default().to_string()
+        self.0.values.lock().unwrap()[schema().1[name]].as_str().unwrap_or_default().to_string()
     }
 
     /// `config.NAME = value`: checked as config.py does, then saved (debounced or at once)

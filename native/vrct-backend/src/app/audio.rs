@@ -25,6 +25,8 @@ use vrct_audio::endpoints::{ActiveEndpointTracker, DeviceWatcher, Flow};
 type Data = Option<Value>;
 
 const MONITOR_WAIT: Duration = Duration::from_secs(2);
+/// How often a transcription with nothing to do looks whether the app is still there
+const PHRASE_WAIT: Duration = Duration::from_secs(1);
 /// _SHUTDOWN_LIFECYCLE_LOCK_TIMEOUT_SEC
 const SHUTDOWN_WAIT: Duration = Duration::from_secs(20);
 
@@ -298,6 +300,9 @@ impl Session {
         let mut timed_out = false;
         if let Some(Running { stop, thread }) = self.transcribing.take() {
             stop.store(true, Ordering::SeqCst);
+            if let Some(recorder) = &self.recorder {
+                recorder.wake();
+            }
             if thread.thread().id() != std::thread::current().id() && !join(thread, STOP_TIMEOUT) {
                 timed_out = true;
                 ipc::log(format!("{} transcription thread did not terminate within timeout", capitalized(self.kind)));
@@ -467,7 +472,13 @@ fn send_transcripts(me: Weak<App>, kind: Kind, generation: u64, gate: Arc<ErrorG
         if recorder.is_paused() {
             transcriber.clear();
             recorder.clear_phrases();
-            std::thread::sleep(Duration::from_millis(10));
+            drop(app);
+            recorder.wait_phrase(&stop, PHRASE_WAIT);
+            continue;
+        }
+        if transcriber.idle() && !recorder.has_phrase() {
+            drop(app);
+            recorder.wait_phrase(&stop, PHRASE_WAIT);
             continue;
         }
         let x = kind.x();

@@ -8,7 +8,8 @@
 //! -ffast-math, so its rounding is the compiler's; rustfft in double is used instead, and the
 //! features differ from knf's in the last bits (at most 2e-4 on the 28 test clips).
 use anyhow::{bail, Context, Result};
-use rustfft::{num_complex::Complex64, FftPlanner};
+use rustfft::{num_complex::Complex64, Fft, FftPlanner};
+use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Window {
@@ -42,6 +43,7 @@ pub struct Fbank {
     window: Vec<f32>,
     /// per mel bin: the first FFT bin and the weights from there
     bins: Vec<(usize, Vec<f32>)>,
+    fft: Arc<dyn Fft<f64>>,
 }
 
 /// MelBanks::MelScale
@@ -94,7 +96,8 @@ impl Fbank {
             }
             bins.push((first.context("num_mel_bins too large")?, weights));
         }
-        Ok(Self { num_bins: o.num_bins, frame_length, frame_shift, padded, snip_edges: o.snip_edges, preemph: o.preemph, window, bins })
+        let fft = FftPlanner::new().plan_fft_forward(padded);
+        Ok(Self { num_bins: o.num_bins, frame_length, frame_shift, padded, snip_edges: o.snip_edges, preemph: o.preemph, window, bins, fft })
     }
 
     /// NumFrames(n, flush=true)
@@ -120,7 +123,8 @@ impl Fbank {
     pub fn compute(&self, samples: &[f32]) -> Vec<f32> {
         let n = samples.len() as i64;
         let frames = self.num_frames(samples.len());
-        let fft = FftPlanner::<f64>::new().plan_fft_forward(self.padded);
+        let mut scratch = vec![Complex64::new(0.0, 0.0); self.fft.get_inplace_scratch_len()];
+        let mut power = Vec::with_capacity(self.padded / 2 + 1);
         let mut buf = vec![Complex64::new(0.0, 0.0); self.padded];
         let mut out = Vec::with_capacity(frames * self.num_bins);
         // the frame, then zeros up to the padded size
@@ -150,9 +154,10 @@ impl Fbank {
             for (b, &x) in buf.iter_mut().zip(padded.iter()) {
                 *b = Complex64::new(x as f64, 0.0);
             }
-            fft.process(&mut buf);
+            self.fft.process_with_scratch(&mut buf, &mut scratch);
             // ComputePowerSpectrum, in float32 from the float32 spectrum
-            let power: Vec<f32> = buf[..=self.padded / 2].iter().map(|c| (c.re as f32, c.im as f32)).map(|(r, i)| r * r + i * i).collect();
+            power.clear();
+            power.extend(buf[..=self.padded / 2].iter().map(|c| (c.re as f32, c.im as f32)).map(|(r, i)| r * r + i * i));
             for (first, weights) in &self.bins {
                 let energy = weights.iter().zip(&power[*first..]).fold(0f32, |e, (w, p)| e + w * p);
                 out.push(energy.max(f32::EPSILON).ln());

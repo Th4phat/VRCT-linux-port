@@ -4,9 +4,9 @@
 //! FFT in float64 (numpy < 2 promotes float32 to double) cast to complex64, |z| as numpy's SIMD loop
 //! does, `filters @ power` through numpy's own OpenBLAS, then float32 from there on.
 use anyhow::{anyhow, Context, Result};
-use rustfft::{num_complex::Complex64, FftPlanner};
+use rustfft::{num_complex::Complex64, Fft, FftPlanner};
 use std::path::Path;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 pub const SAMPLE_RATE: usize = 16000;
 pub const N_FFT: usize = 400;
@@ -124,11 +124,17 @@ impl Features {
 pub struct FeatureExtractor {
     n_mels: usize,
     filters: Vec<f32>,
+    window: Vec<f32>,
+    fft: Arc<dyn Fft<f64>>,
 }
 
 impl FeatureExtractor {
     pub fn new(n_mels: usize) -> Self {
-        Self { n_mels, filters: mel_filters(n_mels) }
+        // np.hanning(n_fft + 1)[:-1]: 0.5 + 0.5 * cos(pi * n / (M - 1)), n = -400, -398, ...
+        let window = (0..N_FFT)
+            .map(|i| (0.5 + 0.5 * (std::f64::consts::PI * (2 * i as i64 - N_FFT as i64) as f64 / N_FFT as f64).cos()) as f32)
+            .collect();
+        Self { n_mels, filters: mel_filters(n_mels), window, fft: FftPlanner::new().plan_fft_forward(N_FFT) }
     }
 
     /// FeatureExtractor.__call__(audio, padding=160); the STFT's last frame is dropped as
@@ -141,19 +147,15 @@ impl FeatureExtractor {
         let n = wave.len();
         let padded: Vec<f32> = (-pad..n as isize + pad).map(|i| wave[reflect(i, n)]).collect();
         let n_frames = 1 + (padded.len() - N_FFT) / HOP;
-        // np.hanning(n_fft + 1)[:-1]: 0.5 + 0.5 * cos(pi * n / (M - 1)), n = -400, -398, ...
-        let window: Vec<f32> = (0..N_FFT)
-            .map(|i| (0.5 + 0.5 * (std::f64::consts::PI * (2 * i as i64 - N_FFT as i64) as f64 / N_FFT as f64).cos()) as f32)
-            .collect();
-        let fft = FftPlanner::<f64>::new().plan_fft_forward(N_FFT);
         let frames = n_frames - 1; // magnitudes = |stft[..., :-1]|^2
         let mut power = vec![0f32; N_FREQ * frames];
         let mut buf = vec![Complex64::new(0.0, 0.0); N_FFT];
+        let mut scratch = vec![Complex64::new(0.0, 0.0); self.fft.get_inplace_scratch_len()];
         for t in 0..frames {
             for i in 0..N_FFT {
-                buf[i] = Complex64::new((padded[t * HOP + i] * window[i]) as f64, 0.0);
+                buf[i] = Complex64::new((padded[t * HOP + i] * self.window[i]) as f64, 0.0);
             }
-            fft.process(&mut buf);
+            self.fft.process_with_scratch(&mut buf, &mut scratch);
             for (p, c) in power[t * N_FREQ..(t + 1) * N_FREQ].iter_mut().zip(&buf[..N_FREQ]) {
                 let m = cabs(c.re as f32, c.im as f32);
                 *p = m * m;

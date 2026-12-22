@@ -5,7 +5,7 @@ use std::collections::VecDeque;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 use vrct_audio::devices::Capture;
 use vrct_audio::vad::{FrameProbability, VadRecognizer, VadSegmenter};
@@ -62,6 +62,8 @@ impl FrameProbability for Silero {
 
 struct Shared {
     phrases: Mutex<VecDeque<Phrase>>,
+    /// with `phrases`: a phrase came, or the mute, the failure or the caller's stop changed
+    changed: Condvar,
     keep_phrases: bool,
     /// VRChat's mute: the audio is still read (for the meter) but dropped
     paused: AtomicBool,
@@ -81,6 +83,13 @@ impl Shared {
         self.paused.load(Ordering::SeqCst)
     }
 
+    /// Wakes `wait_phrase` after a change that is not under the phrases' lock (taken here, so that a
+    /// waiter between its check and its wait does not miss it)
+    fn wake(&self) {
+        drop(self.phrases.lock().unwrap());
+        self.changed.notify_all();
+    }
+
     /// putDroppingOldestOnFull
     fn deliver(&self, pcm: Vec<u8>, reason: Option<&'static str>, voice: Option<(Instant, Instant)>, log: &dyn Fn(String)) {
         if !self.keep_phrases {
@@ -92,6 +101,7 @@ impl Shared {
             log("audio_queue is full; dropped the oldest queued chunk to keep up".into());
         }
         q.push_back(Phrase { pcm, at: Instant::now(), reason, voice });
+        self.changed.notify_all();
     }
 
     /// _set_device_error: the first failure while not stopping
@@ -103,6 +113,8 @@ impl Shared {
         if error.is_none() {
             crate::logs::error(&format!("recording ({})", failure.code), &detail);
             *error = Some(failure);
+            drop(error);
+            self.wake();
         }
     }
 }
@@ -148,6 +160,7 @@ impl Recorder {
         let record_timeout = if record_timeout <= 0.0 { f64::INFINITY } else { record_timeout };
         let shared = Arc::new(Shared {
             phrases: Mutex::new(VecDeque::new()),
+            changed: Condvar::new(),
             keep_phrases,
             paused: AtomicBool::new(false),
             recording: AtomicBool::new(false),
@@ -180,6 +193,22 @@ impl Recorder {
         self.shared.phrases.lock().unwrap().pop_front()
     }
 
+    /// Waits until a phrase is there, the mute changes, the recording failed or `stop` is set (tell
+    /// it with `wake`), at most `timeout`
+    pub fn wait_phrase(&self, stop: &AtomicBool, timeout: Duration) {
+        let shared = &*self.shared;
+        let paused = shared.paused();
+        let phrases = shared.phrases.lock().unwrap();
+        drop(shared.changed.wait_timeout_while(phrases, timeout, |phrases| {
+            phrases.is_empty() && shared.paused() == paused && !stop.load(Ordering::SeqCst) && shared.error.lock().unwrap().is_none()
+        }).unwrap());
+    }
+
+    /// Ends a `wait_phrase` in progress whose `stop` was set
+    pub fn wake(&self) {
+        self.shared.wake();
+    }
+
     pub fn has_phrase(&self) -> bool {
         !self.shared.phrases.lock().unwrap().is_empty()
     }
@@ -202,12 +231,14 @@ impl Recorder {
     pub fn pause(&self) {
         self.shared.paused.store(true, Ordering::SeqCst);
         self.clear_phrases();
+        self.wake();
     }
 
     /// Phrases again, from now
     pub fn resume(&self) {
         self.shared.paused.store(false, Ordering::SeqCst);
         self.clear_phrases();
+        self.wake();
     }
 
     pub fn is_paused(&self) -> bool {
@@ -304,7 +335,7 @@ fn listen_energy(shared: &Shared, capture: &Capture, mut detector: EnergyDetecto
         // nothing to read (a silent loopback): wait here, not in a read that would not return
         if detector.waiting() && capture.available() == 0 {
             detector.cancel();
-            std::thread::sleep(Duration::from_millis(10));
+            capture.wait_available(READ_POLL);
             if shared.stopped.load(Ordering::SeqCst) || !shared.boundary() {
                 break;
             }
@@ -417,4 +448,49 @@ fn listen_vad(shared: &Shared, capture: &Capture, mut vad: VadRecognizer<Silero>
 /// The Silero models beside the executable
 pub fn silero_dir(resources: &Path) -> std::path::PathBuf {
     resources.join("silero")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// How long `wait_phrase` (at most 5 s) took on a recorder without a device, `event` coming 50 ms in
+    fn waited(stop: &AtomicBool, event: impl FnOnce(&Recorder) + Send) -> Duration {
+        let shared = Shared {
+            phrases: Mutex::new(VecDeque::new()),
+            changed: Condvar::new(),
+            keep_phrases: true,
+            paused: AtomicBool::new(false),
+            stopped: AtomicBool::new(false),
+            recording: AtomicBool::new(false),
+            error: Mutex::new(None),
+        };
+        let recorder = Recorder { sample_rate: 16000, channels: 1, shared: Arc::new(shared), capture: None, thread: Mutex::new(None) };
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                std::thread::sleep(Duration::from_millis(50));
+                event(&recorder);
+            });
+            let started = Instant::now();
+            recorder.wait_phrase(stop, Duration::from_secs(5));
+            started.elapsed()
+        })
+    }
+
+    #[test]
+    fn a_wait_for_a_phrase_ends_with_every_event_the_transcription_acts_on() {
+        let (run, stop) = (AtomicBool::new(false), AtomicBool::new(false));
+        let waits = [
+            ("phrase", waited(&run, |r| r.shared.deliver(vec![0; 2], None, None, &|_| {}))),
+            ("mute", waited(&run, Recorder::pause)),
+            ("failure", waited(&run, |r| r.shared.fail(Failure { code: "TEST", stage: "test" }, "test"))),
+            ("stop", waited(&stop, |r| {
+                stop.store(true, Ordering::SeqCst);
+                r.wake();
+            })),
+        ];
+        for (event, waited) in waits {
+            assert!((Duration::from_millis(40)..Duration::from_secs(2)).contains(&waited), "{event}: {waited:?}");
+        }
+    }
 }

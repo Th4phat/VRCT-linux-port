@@ -210,6 +210,12 @@ impl Capture {
         self.shared.0.lock().unwrap().samples.len() / self.channels as usize
     }
 
+    /// Waits until a frame is there to read (`available`) or the capture was stopped, at most `timeout`
+    pub fn wait_available(&self, timeout: Duration) {
+        let (lock, wake) = &*self.shared;
+        drop(wake.wait_timeout_while(lock.lock().unwrap(), timeout, |s| s.samples.len() < self.channels as usize && !s.stopped).unwrap());
+    }
+
     /// Ends reads in progress and later ones (stop_stream)
     pub fn stop(&self) {
         let (lock, wake) = &*self.shared;

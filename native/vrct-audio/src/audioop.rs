@@ -1,6 +1,7 @@
 //! The parts of CPython 3.11's audioop that VRCT uses (ratecv, lin2lin, bias, tomono), integer for
 //! integer, and PcmAudio's conversions (pcm_audio.py of the removed Python backend) with the WAV
 //! file the `wave` module writes.
+use std::borrow::Cow;
 
 /// Sample `i` of `width` bytes, signed, scaled to 32 bits (GETSAMPLE32)
 fn get32(data: &[u8], width: usize, i: usize) -> i32 {
@@ -63,7 +64,7 @@ pub fn ratecv(fragment: &[u8], width: usize, channels: usize, inrate: u32, outra
         Some(_) => return Err("illegal state argument"),
     };
     let mut frames = fragment.len() / (width * channels);
-    let mut out = vec![];
+    let mut out = Vec::with_capacity((frames as i64 * outrate / inrate + 2) as usize * width * channels);
     let mut pos = 0;
     loop {
         while d < 0 {
@@ -75,8 +76,8 @@ pub fn ratecv(fragment: &[u8], width: usize, channels: usize, inrate: u32, outra
                 prev[chan] = cur[chan];
                 let sample = get32(fragment, width, pos);
                 pos += 1;
-                // a simple digital filter
-                cur[chan] = ((wa * sample as f64 + wb * prev[chan] as f64) / (wa + wb)) as i32;
+                // a simple digital filter (without weight_b, wa is 1: the sample itself)
+                cur[chan] = if wb == 0.0 { sample } else { ((wa * sample as f64 + wb * prev[chan] as f64) / (wa + wb)) as i32 };
             }
             frames -= 1;
             d += outrate;
@@ -131,20 +132,20 @@ pub fn convert(frame_data: &[u8], sample_rate: u32, sample_width: usize, rate: u
     if frame_data.len() % sample_width != 0 {
         return Err("incomplete PCM sample");
     }
-    let mut raw = frame_data.to_vec();
+    let mut raw = Cow::Borrowed(frame_data);
     if sample_width == 1 {
-        raw = bias(&raw, 1, -128);
+        raw = bias(&raw, 1, -128).into();
     }
     if rate != sample_rate {
-        raw = ratecv(&raw, sample_width, 1, sample_rate, rate, None, 1, 0)?.0;
+        raw = ratecv(&raw, sample_width, 1, sample_rate, rate, None, 1, 0)?.0.into();
     }
     if width != sample_width {
-        raw = lin2lin(&raw, sample_width, width);
+        raw = lin2lin(&raw, sample_width, width).into();
     }
     if width == 1 {
-        raw = bias(&raw, 1, 128);
+        raw = bias(&raw, 1, 128).into();
     }
-    Ok(raw)
+    Ok(raw.into_owned())
 }
 
 /// A mono WAV file as Python 3.11's `wave` writes it (no pad byte after odd-sized data)

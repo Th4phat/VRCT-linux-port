@@ -430,6 +430,12 @@ impl Transcriber {
         Ok(transcribed)
     }
 
+    /// No audio is gathered: nothing to do until the recorder's next phrase (gathered audio is also
+    /// ended by time, so it is looked at again every 10 ms)
+    pub fn idle(&self) -> bool {
+        self.last_sample.is_empty()
+    }
+
     /// clearTranscriptData: the gathered audio and the waiting transcripts go
     pub fn clear(&mut self) {
         self.transcripts.clear();

@@ -12,7 +12,7 @@
 //! A model folder holds the model (the caller picks one: model.onnx or model.int8.onnx) and
 //! tokens.txt.
 use crate::fbank::{Fbank, FbankOptions, Window};
-use crate::{argmax_logprob, read_tokens, session, Transcript};
+use crate::{argmax, logprob, read_tokens, session, Transcript};
 use anyhow::{bail, ensure, Context, Result};
 use ort::session::Session;
 use ort::value::Tensor;
@@ -171,10 +171,10 @@ fn ctc_greedy(logits: &[f32], vocab: usize, blank: usize) -> (Vec<i64>, Vec<f32>
     let (mut ids, mut logprobs) = (vec![], vec![]);
     let mut prev = None;
     for frame in logits.chunks(vocab) {
-        let (y, logprob) = argmax_logprob(frame);
+        let y = argmax(frame);
         if y != blank && Some(y) != prev {
             ids.push(y as i64);
-            logprobs.push(logprob);
+            logprobs.push(logprob(frame, y));
         }
         prev = Some(y);
     }

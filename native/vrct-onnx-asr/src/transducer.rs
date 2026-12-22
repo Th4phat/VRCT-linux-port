@@ -8,7 +8,7 @@
 //! states: the features, the blank id, the decoder's initial context, the symbols per frame, the
 //! vocabulary size and the graphs' input and output names.
 use crate::fbank::{Fbank, FbankOptions, Window};
-use crate::{argmax_logprob, output, read_tokens, session, Transcript};
+use crate::{argmax, logprob, output, read_tokens, session, Transcript};
 use anyhow::{bail, ensure, Context, Result};
 use ort::session::Session;
 use ort::value::Tensor;
@@ -88,12 +88,13 @@ fn greedy_search(
     let (mut tokens, mut logprobs) = (vec![], vec![]);
     for t in 0..frames {
         for _ in 0..max_symbols {
-            let (token, logprob) = argmax_logprob(&joiner(t, &decoder_out)?);
+            let logits = joiner(t, &decoder_out)?;
+            let token = argmax(&logits);
             if token as i64 == blank {
                 break;
             }
             tokens.push(token as i64);
-            logprobs.push(logprob);
+            logprobs.push(logprob(&logits, token));
             context.rotate_left(1);
             *context.last_mut().unwrap() = token as i64;
             decoder_out = decoder(&context)?;
